@@ -1,0 +1,49 @@
+data:
+  base_path: "./data"
+  equation: "burgers"       # advection | burgers | gasdynamics | kuramotosivashinsky | reactiondiffusion | wave
+  split: "val"              # train | val | test
+  structure: "grid"         # grid | cloud
+  resolution: "low"         # low (15x15) | medium (22x22) | high (30x30) | full (64x64)
+  lookback: 20              # input window size (timesteps)
+  rollout: 0                # target window size (timesteps)
+  download: false           # download data if not present locally
+  sample_index: 1           # which simulation sample to load
+
+outputs:
+  format: "gif"             # animation format (mp4 | gif | none to skip animation)
+  style: "vorticity"          # animation style (channels | vorticity)
+  save_plots: false          # save static plots (forecast_mse.png, optimizer_histories.png)
+
+sindy:
+  optimizer:
+    method: "local"       # 'local' | 'global'
+    reg_weight_lam: 0.01
+    eta: 100.0
+    eps_solver: 1e-4
+    alpha: 1.0e2
+    beta: 1.0e-15
+    alpha_A: 1.0
+    alpha_m: 0.1
+    gamma: -0.1
+    tol_m: 1.0e-5
+    regularizer: "l2"     # 'l1' | 'l2'
+    max_iter: 50
+    verbose: true
+  differentiation:
+    order: 2              # finite difference order
+    periodic: true
+  integration:
+    method: "DOP853"       # 'Radau' | 'RK45' | 'DOP853' | 'BDF' | 'LSODA'
+    rtol: 1.0e-4
+    atol: 1.0e-6
+
+hydra:
+  output_subdir: null
+  run:
+    dir: outputs/${now:%Y-%m-%d}/${now:%H-%M-%S}
+  sweep:
+    dir: sweeps/${now:%Y-%m-%d_%H-%M-%S}
+    subdir: ${hydra.job.num}
+  job_logging:
+    root:
+      level: INFO           # 'DEBUG' | 'INFO' | 'WARNING' | 'ERROR' | 'CRITICAL'

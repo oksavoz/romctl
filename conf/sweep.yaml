@@ -1,0 +1,30 @@
+defaults:
+  - config
+  - override hydra/launcher: joblib
+  - _self_
+
+data:
+  sample_index: 1
+
+# note that hydra does not support nested config groups for sweeps
+hydra:
+  launcher:
+    n_jobs: 4     # use all available cores; reduce (e.g. 4) if jobs OOM when run concurrently
+  sweeper:
+    params:
+      sindy.optimizer.reg_weight_lam: 0.001, 0.005, 0.01, 0.05, 0.1, 0.2, 0.3
+      # sindy.optimizer.alpha: 1e1,1e2,1e3
+      # sindy.optimizer.eta: 1.0, 10.0, 100.0
+      # sindy.optimizer.eps_solver: 1e-9,1e-7,1e-5
+      # sindy.optimizer.beta: 1e-15,1e-17,1e-19
+      # sindy.optimizer.alpha_A: 0.1,1.0,10.0
+      # sindy.optimizer.alpha_m: 0.01,0.1,1.0
+      # sindy.optimizer.gamma: -1.0,-0.1,-0.01
+      # sindy.optimizer.tol_m: 1e-7,1e-5,1e-3
+      # sindy.optimizer.max_iter: 50
+      # sindy.optimizer.verbose: false
+      sindy.integration.rtol: 1e-4, 1e-6, 1e-8, 1e-10
+      sindy.integration.atol: 1e-6, 1e-8, 1e-10, 1e-12
+      # outputs.format: "none"
+      # outputs.save_plots: true
+      # hydra.job_logging.root.level: INFO
