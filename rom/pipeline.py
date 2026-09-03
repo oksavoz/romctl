@@ -1,16 +1,19 @@
 import logging
 import pathlib
+
 import numpy as np
-from omegaconf import DictConfig, OmegaConf
 from hydra.core.hydra_config import HydraConfig
+from omegaconf import DictConfig, OmegaConf
+
 from rom.dynabench_io import get_dynabench_iterator, load_simulation_sample
+from rom.metrics import compute_metrics, compute_mse, extract_optimizer_histories, save_metrics
 from rom.pod import compute_pod, reconstruct_from_pod
 from rom.sindy import fit_model, simulate_model
 from rom.snapshot import fields_to_snapshot_matrix, snapshot_matrix_to_fields
-from rom.visuals import animate_comparison, plot_optimizer_histories, plot_mse
-from rom.metrics import extract_optimizer_histories, compute_mse, compute_metrics, save_metrics
+from rom.visuals import animate_comparison, plot_mse, plot_optimizer_histories
 
 log = logging.getLogger(__name__)
+
 
 def run_pipeline(cfg: DictConfig):
     run_dir = pathlib.Path(HydraConfig.get().runtime.output_dir)
@@ -23,7 +26,9 @@ def run_pipeline(cfg: DictConfig):
     try:
         _run_pipeline(cfg, run_dir)
     except Exception as e:
-        save_metrics(_with_job_info({"status": "failed", "error": str(e)}), run_dir / "metrics.json")
+        save_metrics(
+            _with_job_info({"status": "failed", "error": str(e)}), run_dir / "metrics.json"
+        )
         raise
 
 
@@ -34,6 +39,7 @@ def _with_job_info(metrics: dict) -> dict:
     metrics["job_num"] = job.get("num", None)
     metrics["overrides"] = job.get("override_dirname", "")
     return metrics
+
 
 def _run_pipeline(cfg: DictConfig, run_dir: pathlib.Path):
     data_cfg = cfg.data
@@ -56,7 +62,9 @@ def _run_pipeline(cfg: DictConfig, run_dir: pathlib.Path):
     X_centered = X_orig - mean_state[:, None]
 
     pod_result = compute_pod(X_centered, rank=None, energy_fraction=0.8)
-    log.debug("POD rank: %d, captured energy fraction: %.4f", pod_result.r, pod_result.energy_fraction)
+    log.debug(
+        "POD rank: %d, captured energy fraction: %.4f", pod_result.r, pod_result.energy_fraction
+    )
 
     dt = float(getattr(iterator, "dt", 1.0))
     # log.debug("Time step dt: %f", dt)

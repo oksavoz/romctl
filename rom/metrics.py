@@ -1,5 +1,6 @@
 import json
 import pathlib
+
 import numpy as np
 import pysindy as ps
 
@@ -12,8 +13,10 @@ def extract_optimizer_histories(model: ps.SINDy) -> dict:
         "objective_history": opt.objective_history,
     }
 
+
 def extract_model_complexity(model: ps.SINDy) -> int:
     return int(model.complexity)
+
 
 def extract_fitted_model(model: ps.SINDy) -> dict:
     return {
@@ -22,10 +25,12 @@ def extract_fitted_model(model: ps.SINDy) -> dict:
         "coefficients": model.coefficients().tolist(),
     }
 
+
 def compute_mse(fields_true: np.ndarray, fields_pred: np.ndarray) -> np.ndarray:
     T = min(fields_true.shape[0], fields_pred.shape[0])
     diff = fields_true[:T] - fields_pred[:T]
-    return np.mean(diff ** 2, axis=(1, 2, 3))
+    return np.mean(diff**2, axis=(1, 2, 3))
+
 
 def compute_metrics(mse: np.ndarray, histories: dict, int_metrics: dict, model: ps.SINDy) -> dict:
     return {
@@ -40,6 +45,7 @@ def compute_metrics(mse: np.ndarray, histories: dict, int_metrics: dict, model: 
         "model": extract_fitted_model(model),
         **int_metrics,
     }
+
 
 def save_metrics(metrics: dict, path: pathlib.Path) -> None:
     with open(path, "w") as f:

@@ -52,6 +52,7 @@ Example:
     uv run python scripts/summarize_sweep.py sweeps/2026-08-21/12-00-00 \\
         --output sweeps/alpha_eta_sweep.csv
 """
+
 import argparse
 import csv
 import json
@@ -61,14 +62,14 @@ from rom.visuals import plot_mse_comparison
 
 # Keys to pull from each job's metrics.json, mapped to CSV column names
 TRACKED_METRICS = [
-    ("objective_final",         "objective_final"),
-    ("n_iters",                 "n_iters"),
-    ("PWeigs_final_min",        "PWeigs_final_min"),
-    ("model_complexity",        "model_complexity"),
-    ("integration_cpu_time_s",  "integration_cpu_time_s"),
-    ("integration_nfev",        "integration_nfev"),
+    ("objective_final", "objective_final"),
+    ("n_iters", "n_iters"),
+    ("PWeigs_final_min", "PWeigs_final_min"),
+    ("model_complexity", "model_complexity"),
+    ("integration_cpu_time_s", "integration_cpu_time_s"),
+    ("integration_nfev", "integration_nfev"),
     # ("integration_status",      "integration_status"),
-    ("integration_success",     "integration_success"),
+    ("integration_success", "integration_success"),
 ]
 
 # Number of top (lowest mean-MSE) runs to highlight in the full-sweep MSE plot
@@ -158,14 +159,22 @@ def write_csv(rows: list[dict], out_path: pathlib.Path) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("sweep_dir", type=pathlib.Path, help="Root dir of one sweep run")
-    ap.add_argument("--output", type=pathlib.Path, default=None,
-                    help="Output CSV path (default: <sweep_dir>/summary.csv)")
-    ap.add_argument("--jobs", type=str, default=None,
-                    help="Comma-separated list of job indices to plot MSE for "
-                         "(e.g. 0,3,7). Default: all completed jobs.")
+    ap.add_argument(
+        "--output",
+        type=pathlib.Path,
+        default=None,
+        help="Output CSV path (default: <sweep_dir>/summary.csv)",
+    )
+    ap.add_argument(
+        "--jobs",
+        type=str,
+        default=None,
+        help="Comma-separated list of job indices to plot MSE for "
+        "(e.g. 0,3,7). Default: all completed jobs.",
+    )
     args = ap.parse_args()
 
-    #TODO: make use of ArgumentParser errors consistent
+    # TODO: make use of ArgumentParser errors consistent
     if not args.sweep_dir.is_dir():
         ap.error(f"sweep_dir does not exist or is not a directory: {args.sweep_dir}")
 
@@ -176,8 +185,10 @@ def main() -> None:
         print(f"No job directories found under {args.sweep_dir}")
         return
 
-    print(f"{len(completed) + len(failed)} jobs started, "
-          f"{len(completed)} completed, {len(failed)} failed/incomplete")
+    print(
+        f"{len(completed) + len(failed)} jobs started, "
+        f"{len(completed)} completed, {len(failed)} failed/incomplete"
+    )
     for d in failed:
         metrics_file = d / "metrics.json"
         if metrics_file.exists():
@@ -187,7 +198,9 @@ def main() -> None:
             suffix = f"  error={error}" if error else ""
             print(f"  FAILED  job={d.name}  overrides={overrides}{suffix}")
         else:
-            print(f"  FAILED  job={d.name}  (no metrics.json; job may not have started/crashed early)")
+            print(
+                f"  FAILED  job={d.name}  (no metrics.json; job may not have started/crashed early)"
+            )
 
     if out.exists():
         print(f"Summary CSV already exists at {out}, skipping regeneration")

@@ -8,9 +8,12 @@ This module computes a POD basis from a snapshot matrix and returns:
 """
 
 from __future__ import annotations
-from typing import Optional
+
 from dataclasses import dataclass
+from typing import Optional
+
 import numpy as np
+
 
 @dataclass(frozen=True)
 class PODResult:

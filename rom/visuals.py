@@ -1,7 +1,8 @@
-import numpy as np
-import matplotlib.pyplot as plt
 import matplotlib.animation as animation
+import matplotlib.pyplot as plt
+import numpy as np
 from matplotlib.ticker import MaxNLocator
+
 
 def compute_vorticity(q: np.ndarray) -> np.ndarray:
     """
@@ -23,11 +24,9 @@ def compute_vorticity(q: np.ndarray) -> np.ndarray:
 
     return dvdx - dudy
 
+
 def animate_comparison(
-    true_data: np.ndarray,
-    pred_data: np.ndarray,
-    fps: int = 15,
-    style: str = "channels"
+    true_data: np.ndarray, pred_data: np.ndarray, fps: int = 15, style: str = "channels"
 ):
     """
     Animate a comparison of true and SINDy predicted fields.
@@ -61,7 +60,13 @@ def animate_comparison(
     for row in range(plot_C):
         for col in range(2):
             ax = axes[row, col]
-            im = ax.imshow(data_sources[col][0, row], vmin=vmins[row], vmax=vmaxs[row], cmap='viridis', origin='lower')
+            im = ax.imshow(
+                data_sources[col][0, row],
+                vmin=vmins[row],
+                vmax=vmaxs[row],
+                cmap="viridis",
+                origin="lower",
+            )
 
             if row == 0:
                 ax.set_title(col_labels[col])
@@ -74,7 +79,7 @@ def animate_comparison(
             ims.append(im)
 
             if col == 1:
-                fig.colorbar(im, ax=axes[row, :], orientation='vertical', fraction=0.05, pad=0.05)
+                fig.colorbar(im, ax=axes[row, :], orientation="vertical", fraction=0.05, pad=0.05)
 
     title = fig.suptitle("Time: 0", fontsize=14)
 
@@ -87,7 +92,7 @@ def animate_comparison(
         title.set_text(f"Time: {frame}")
         return ims + [title]
 
-    ani = animation.FuncAnimation(fig, update, frames=T, blit=False, interval=1000/fps)
+    ani = animation.FuncAnimation(fig, update, frames=T, blit=False, interval=1000 / fps)
 
     plt.close()
     return ani
@@ -155,7 +160,9 @@ def plot_mse_comparison(mse_by_label: dict, save_path, highlight_labels: list = 
     """
     fig, ax = plt.subplots(figsize=(8, 4))
 
-    highlight_set = set(highlight_labels) if highlight_labels is not None else set(mse_by_label.keys())
+    highlight_set = (
+        set(highlight_labels) if highlight_labels is not None else set(mse_by_label.keys())
+    )
 
     # Grey background lines first, so highlighted lines draw on top.
     for label, mse in mse_by_label.items():
@@ -164,13 +171,21 @@ def plot_mse_comparison(mse_by_label: dict, save_path, highlight_labels: list = 
 
     # Highlighted lines: full alpha, distinct colors, on top, with legend entries.
     color_cycle = plt.rcParams["axes.prop_cycle"].by_key()["color"]
-    highlight_order = highlight_labels if highlight_labels is not None else list(mse_by_label.keys())
+    highlight_order = (
+        highlight_labels if highlight_labels is not None else list(mse_by_label.keys())
+    )
     for i, label in enumerate(highlight_order):
         mse = mse_by_label.get(label)
         if mse is None:
             continue
-        ax.semilogy(mse, color=color_cycle[i % len(color_cycle)], alpha=1.0,
-                    linewidth=1.5, label=str(label), zorder=2)
+        ax.semilogy(
+            mse,
+            color=color_cycle[i % len(color_cycle)],
+            alpha=1.0,
+            linewidth=1.5,
+            label=str(label),
+            zorder=2,
+        )
 
     ax.xaxis.set_major_locator(MaxNLocator(integer=True))
     ax.set_xlabel("Timestep")
