@@ -1,7 +1,15 @@
+import pathlib
+from typing import Optional
+
 import matplotlib.animation as animation
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.ticker import MaxNLocator
+from omegaconf import DictConfig
+
+# Values accepted for outputs.format and outputs.style (checked in romctl/config.py).
+ANIMATION_FORMATS = ("mp4", "gif", "none")
+ANIMATION_STYLES = ("channels", "vorticity")
 
 
 def compute_vorticity(q: np.ndarray) -> np.ndarray:
@@ -195,3 +203,29 @@ def plot_mse_comparison(mse_by_label: dict, save_path, highlight_labels: list = 
     fig.tight_layout()
     fig.savefig(save_path, dpi=150)
     plt.close(fig)
+
+
+def save_artifacts(
+    run_dir: pathlib.Path,
+    cfg: DictConfig,
+    mse: np.ndarray,
+    states_true: np.ndarray,
+    states_pred: np.ndarray,
+    histories: Optional[dict] = None,
+) -> None:
+    """
+    Write the plots and animation selected by the `outputs` config node `cfg`.
+    `histories` are the TrappingSR3 optimizer histories, when that optimizer was used.
+    """
+    if cfg.save_plots:
+        plot_mse(mse, run_dir / "forecast_mse.png")
+        if histories is not None:
+            plot_optimizer_histories(histories, run_dir / "optimizer_histories.png")
+
+    # The animation indexes (T, C, ny, nx); it has nothing to show for an ODE state.
+    if cfg.format != "none" and states_true.ndim == 4:
+        ani = animate_comparison(states_true, states_pred, style=cfg.style)
+        if cfg.format == "gif":
+            ani.save(run_dir / "comparison.gif", writer="pillow", fps=15)
+        else:
+            ani.save(run_dir / "comparison.mp4", writer="ffmpeg", fps=15)

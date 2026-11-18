@@ -1,41 +1,55 @@
-data:
-  base_path: "./data"
-  equation: "burgers"       # advection | burgers | gasdynamics | kuramotosivashinsky | reactiondiffusion | wave
-  split: "val"              # train | val | test
-  structure: "grid"         # grid | cloud
-  resolution: "low"         # low (15x15) | medium (22x22) | high (30x30) | full (64x64)
-  lookback: 20              # input window size (timesteps)
-  rollout: 0                # target window size (timesteps)
-  download: false           # download data if not present locally
-  sample_index: 1           # which simulation sample to load
+defaults:
+  - data: duffing         # system to generate data from: conf/data/<name>.yaml (data=ks, ...)
+  - _self_
+
+reduction:
+  enabled: false            # false -> SINDy fits the raw state (no POD)
+  center: true              # only applies when enabled; set sindy.library.include_bias=true with it
+  rank: null                # exactly one of rank / energy_fraction
+  energy_fraction: 0.8
 
 outputs:
-  format: "gif"             # animation format (mp4 | gif | none to skip animation)
-  style: "vorticity"          # animation style (channels | vorticity)
-  save_plots: false          # save static plots (forecast_mse.png, optimizer_histories.png)
+  format: "gif"            # animation format (mp4 | gif | none); gridded data only
+  style: "vorticity"        # animation style (channels | vorticity)
+  save_plots: false          # forecast_mse.png (+ optimizer_histories.png for trapping_sr3)
 
 sindy:
-  optimizer:
-    method: "local"       # 'local' | 'global'
-    reg_weight_lam: 0.01
-    eta: 100.0
-    eps_solver: 1e-4
-    alpha: 1.0e2
-    beta: 1.0e-15
-    alpha_A: 1.0
-    alpha_m: 0.1
-    gamma: -0.1
-    tol_m: 1.0e-5
-    regularizer: "l2"     # 'l1' | 'l2'
-    max_iter: 50
-    verbose: true
+  use_control: true         # pass the control input to SINDy
+  library:
+    degree: 3               # Duffing needs cubic terms
+    include_bias: false     # needed if reduction.center=true (warns otherwise)
+    interaction_only: false
+  optimizer: "stlsq"        # stlsq | sr3 | ssr | trapping_sr3
+  optimizers:               # per-optimizer kwargs; only sindy.optimizers.<optimizer> is used
+    stlsq:
+      threshold: 0.05
+      alpha: 0.05
+    sr3:
+      reg_weight_lam: 0.1
+    ssr:
+      alpha: 0.05
+    trapping_sr3:           # needs library.degree=2 and use_control=false
+      method: "local"       # 'local' | 'global'
+      reg_weight_lam: 0.01
+      eta: 100.0
+      eps_solver: 1.0e-4
+      alpha: 1.0e2
+      beta: 1.0e-15
+      alpha_A: 1.0
+      alpha_m: 0.1
+      gamma: -0.1
+      tol_m: 1.0e-5
+      regularizer: "l2"     # 'l1' | 'l2'
+      max_iter: 50
+      verbose: true
   differentiation:
-    order: 2              # finite difference order
-    periodic: true
+    order: 2                # finite difference order
+    periodic: false         # true only for a genuinely periodic trajectory
   integration:
-    method: "DOP853"       # 'Radau' | 'RK45' | 'DOP853' | 'BDF' | 'LSODA'
+    method: "DOP853"        # 'Radau' | 'RK45' | 'DOP853' | 'BDF' | 'LSODA'
     rtol: 1.0e-4
     atol: 1.0e-6
+    max_step: null          # cap below the pulse width for a non-smooth control
 
 hydra:
   output_subdir: null

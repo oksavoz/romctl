@@ -1,0 +1,31 @@
+# Forced Duffing oscillator. Any romctl.systems.DynamicalSystem works here; Hydra
+# instantiates it and calls generate().
+_target_: romctl.systems.DuffingSystem
+delta: 0.2                # damping
+alpha: -1.0               # linear stiffness (negative -> double well)
+beta: 1.0                 # cubic stiffness
+gamma: 0.3                # forcing amplitude (0 -> unforced)
+omega: 1.2                # forcing frequency
+x0: [-3.0, 2.0]           # state [x, v] at t0
+x0_range: [[-2.0, 2.0], [-2.0, 2.0]]  # box for random initial states (multiple trajectories)
+t0: 0.0                   # start time of data generation
+dt: 0.05
+method: "DOP853"          # reference solver (ground truth: keep tolerances tight)
+rtol: 1.0e-10
+atol: 1.0e-12
+# Trajectories (romctl/factory.py). n_test: null -> test windows are cut from the
+# training trajectories; n_test: N -> N held-out trajectories (windows may overlap).
+# With n_train: 1, n_test: null the run starts from x0; otherwise every initial
+# state is drawn from x0_range, seeded by trajectory_seed.
+n_train: 1
+n_test: null
+trajectory_seed: 0
+# inclusive
+train:
+  start: 0.0
+  end: 25.0
+# test.start >= train.end
+test:
+  start: 25.0
+  end: 50.0
+

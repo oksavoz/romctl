@@ -8,7 +8,7 @@ Usage
 `sweeps/2026-08-21_12-00-00/` when `scripts/run.py` was launched with `-m`
 (multirun). Each immediate subdirectory of `sweep_dir` is one job (named by
 Hydra job number, e.g. `0`, `1`, ...), containing `config.yaml` and
-`metrics.json` (both written by `rom/pipeline.py`: `config.yaml` is the
+`metrics.json` (both written by `romctl/pipeline.py`: `config.yaml` is the
 fully-resolved per-job config via `OmegaConf.save`, and `metrics.json`
 includes `job_num`/`overrides`/`status` alongside the numerical metrics:
 `mse` (full trajectory), `mean_mse`, `objective_final`, `objective_history`
@@ -58,7 +58,7 @@ import csv
 import json
 import pathlib
 
-from rom.visuals import plot_mse_comparison
+from romctl.visuals import plot_mse_comparison
 
 # Keys to pull from each job's metrics.json, mapped to CSV column names
 TRACKED_METRICS = [

@@ -3,7 +3,7 @@ import logging
 import hydra
 from omegaconf import DictConfig
 
-from rom.pipeline import run_pipeline
+from romctl.pipeline import run_pipeline
 
 logging.captureWarnings(True)
 

@@ -43,7 +43,7 @@ CLAUDE.md
 .claudeignore
 
 # Project files
-data/
+/data/
 outputs/
 sweeps/
 ref/

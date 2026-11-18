@@ -1,0 +1,26 @@
+# 2D Kuramoto-Sivashinsky on a periodic square (romctl/systems/kuramoto_sivashinsky.py).
+# Use with reduction.enabled=true, sindy.library.degree=2, sindy.use_control=false.
+_target_: romctl.systems.KuramotoSivashinsky2D
+L: 16.0                   # domain side; complexity knob (POD rank grows ~ (L / 2pi)^2)
+n_grid: 64                # solver grid per side
+n_obs: 32                 # observed grid per side (spectral truncation)
+dt: 0.5                   # sample spacing
+dt_sim: 0.05              # ETDRK4 step (4th order; 0.05 is converged to ~1e-6 over t=20)
+t0: 0.0
+seed: 0                   # random initial condition
+ic_amplitude: 0.1
+ic_kmax: 4.0              # initial condition has |k| <= ic_kmax * 2pi/L
+# Trajectories (romctl/factory.py). n_test: null -> test windows are cut from the
+# training trajectories; n_test: N -> N held-out trajectories (windows may overlap).
+# With n_train: 1, n_test: null the initial condition comes from `seed`; otherwise
+# each one is drawn from trajectory_seed and `seed` is unused.
+n_train: 1
+n_test: null
+trajectory_seed: 0
+# inclusive; the transient from the initial condition is over by t ~ 100
+train:
+  start: 100.0
+  end: 250.0
+test:
+  start: 250.0
+  end: 300.0
