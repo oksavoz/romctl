@@ -98,7 +98,30 @@ Every model is a forecast function scored by `evaluate.py` on the same test wind
    protocol-faithful (`queue_l22.sh`) and stabilized (`--zero-mean --noise 0.03`, tag `stab`,
    `queue_l22_stab.sh`). Step 16 is ≈ 2.8 Lyapunov times, so even a stable model sits near the
    decorrelated value 2 there; VPT and the step-wise curve are the informative numbers.
-8. **Environment.** Python pinned to 3.12 (Hydra 1.3.2 fails on 3.14). pysindy 2.1 moved discrete time to
+8. **First full results** (`results/summary_L22.md`, `figures/mse_vs_step_L22.png`; test set,
+   medians over 2300 windows; VPT = frames before MSE > 0.5):
+
+   | model | n_train | step-1 MSE | VPT | diverged |
+   |---|---|---|---|---|
+   | ResNet H=8, σ = 0.03, zero-mean | 1000 | 2.6e-4 | 12 | 0 |
+   | ResNet H=1, σ = 0.03, zero-mean | 1000 | 7.3e-4 | 10 | 0 |
+   | CNN H=8, σ = 0.03, zero-mean | 1000 | 6.9e-4 | 8 | 0 |
+   | SINDy (cont.), POD r = 110, threshold 0 | 1000 | 2.0e-3 | 7 | 7 |
+   | SINDy (cont.), POD r = 110, threshold 0 | 100 | 3.2e-3 | 6 | 4 |
+   | ResNet H=8, plain | 1000 | 4.5e-4 | 5 | 2300 |
+   | CNN H=8, plain | 1000 | 7.3e-4 | 3 | 2300 |
+   | POD-Galerkin r = 110 | 1000 | 8.1e-3 | 3 | 2278 |
+   | persistence | – | 0.115 | 2 | 0 |
+
+   CNN H=1 diverges even with σ = 0.03 (σ was tuned on CNN/ResNet H=8 only).
+9. **Sparsity does not help the POD + SINDy arm here.** At every rank, validation VPT falls
+   monotonically with the STLSQ threshold; the selected models are dense (r = 110: all 683,760 terms
+   of the quadratic library, ridge α = 0.05). Rank matters most: r = 34 and 68 cannot beat
+   persistence/VPT 4 because the POD floor alone is 0.098 / 0.0096 per frame. Discrete-time SINDy is
+   worse than continuous at every rank (it diverges at r ≥ 68). The threshold was first chosen by
+   the validation step-16 median, which picked models with no terms (= persistence); it is now the
+   validation mean VPT.
+10. **Environment.** Python pinned to 3.12 (Hydra 1.3.2 fails on 3.14). pysindy 2.1 moved discrete time to
    `ps.DiscreteSINDy`. pysindy's STLSQ was too slow at these library sizes, hence the Gram-matrix
    implementation (agrees to 1e-9; `run_sindy.py --selftest`).
 
