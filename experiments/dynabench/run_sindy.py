@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import argparse
 import itertools
+import os
 import pathlib
 import time
 import warnings
@@ -290,10 +291,31 @@ def substeps(linear: np.ndarray, frame_dt: float, int_dt: float) -> int:
     return max(1, int(np.ceil(frame_dt / h - 1e-9)))
 
 
+ROLLOUT_THREADS = int(os.environ.get("ROLLOUT_THREADS", os.cpu_count() or 1))
+
+
 def rollout_latent(
     f: QuadraticRHS, a0: np.ndarray, n_frames: int, frame_dt: float, discrete: bool, int_dt: float
 ) -> np.ndarray:
-    """(B, r) -> (B, n_frames, r)."""
+    """
+    (B, r) -> (B, n_frames, r). Windows are independent, so large batches are split over
+    ROLLOUT_THREADS threads (BLAS limited to one thread each): evaluating the library is
+    elementwise numpy work, which is single-threaded and dominates for dense models.
+    """
+    n = min(ROLLOUT_THREADS, a0.shape[0] // 64)
+    if n <= 1:
+        return _rollout_serial(f, a0, n_frames, frame_dt, discrete, int_dt)
+    from concurrent.futures import ThreadPoolExecutor
+
+    from threadpoolctl import threadpool_limits
+
+    parts = np.array_split(a0, n)
+    with threadpool_limits(1), ThreadPoolExecutor(n) as ex:
+        res = ex.map(lambda a: _rollout_serial(f, a, n_frames, frame_dt, discrete, int_dt), parts)
+        return np.concatenate(list(res))
+
+
+def _rollout_serial(f, a0, n_frames, frame_dt, discrete, int_dt):
     out = np.empty((a0.shape[0], n_frames, a0.shape[1]))
     a = a0.copy()
     sub = substeps(f.linear, frame_dt, int_dt)
