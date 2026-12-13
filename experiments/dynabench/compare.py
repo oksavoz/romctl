@@ -37,10 +37,19 @@ def load(L: float, frame_dt: float, include: list[str]) -> list[dict]:
     return recs
 
 
+def stabilized(r: dict) -> bool:
+    hp = r.get("hyperparameters", {})
+    return bool(hp.get("noise", 0) or hp.get("zero_mean", False))
+
+
 def label(r: dict) -> str:
     m = r["model"]
     if m in ("cnn", "resnet"):
-        return f"{m.upper() if m == 'cnn' else 'ResNet'} H={r['H']}"
+        base = f"{m.upper() if m == 'cnn' else 'ResNet'} H={r['H']}"
+        if stabilized(r):
+            hp = r["hyperparameters"]
+            base += f" σ={hp['noise']:g}" + (" zm" if hp.get("zero_mean") else "")
+        return base
     if m.startswith("sindy") or m in ("galerkin", "pod-floor"):
         return f"{m} r={r['rank']}"
     return m
@@ -67,7 +76,8 @@ def table(recs: list[dict]) -> str:
         "params / terms",
     ]
     lines = ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
-    for r in sorted(recs, key=lambda r: r.get("mse_stepR_median", np.inf)):
+    rank = lambda r: (-r.get("vpt_median", 0), r.get("mse_step1_median", np.inf))  # noqa: E731
+    for r in sorted(recs, key=rank):
         if r["model"] == "pod-floor":
             continue
         rollout = r.get("rollout_seconds_per_window")
@@ -88,7 +98,13 @@ def table(recs: list[dict]) -> str:
             )
             + " |"
         )
-    floors = [r for r in recs if r["model"] == "pod-floor"]
+    # one floor per rank (the bases at different n_train agree to ~2%): the largest n_train
+    by_rank = {}
+    for r in recs:
+        if r["model"] == "pod-floor":
+            if r["rank"] not in by_rank or r["n_train"] > by_rank[r["rank"]]["n_train"]:
+                by_rank[r["rank"]] = r
+    floors = list(by_rank.values())
     if floors:
         lines += [
             "",
@@ -107,26 +123,38 @@ def figure(recs: list[dict], L: float, path: pathlib.Path):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    fig, ax = plt.subplots(figsize=(7, 4.5))
+    # Left: rollouts whose median stays bounded; right: the ones that blow up.
+    fig, axes = plt.subplots(1, 2, figsize=(13, 5))
     steps = np.arange(1, 17)
-    for r in sorted(recs, key=lambda r: label(r)):
+    baselines = ("persistence", "climatology")
+    for r in sorted(recs, key=lambda r: (r["model"] not in baselines, label(r))):
         if r["model"] == "pod-floor":
             continue
         med = np.array(r["mse_median"], float)
+        bounded = bool(np.all(np.isfinite(med)) and med.max() < 10)
+        panels = [axes[0], axes[1]] if r["model"] in baselines else [axes[0 if bounded else 1]]
         ls = "--" if r.get("H") == 1 and r["model"] in ("cnn", "resnet") else "-"
-        if r["model"] == "persistence":
+        if r["model"] in baselines:
             ls = ":"
-        (line,) = ax.plot(steps, med, ls, label=f"{label(r)} (n={r.get('n_train')})")
-        ax.fill_between(steps, r["mse_q25"], r["mse_q75"], color=line.get_color(), alpha=0.12)
-    for y, name in ((1, "predict 0"), (2, "decorrelated")):
-        ax.axhline(y, color="0.5", lw=0.8, ls="-.")
-        ax.text(16.2, y, name, va="center", fontsize=8, color="0.4")
-    ax.set_yscale("log")
-    ax.set_ylim(1e-5, 20)
-    ax.set_xlabel("rollout step (frames, Δt = 1)")
-    ax.set_ylabel("MSE (normalized), median over test windows")
-    ax.set_title(f"2D Kuramoto–Sivashinsky, L = {L:g}")
-    ax.legend(fontsize=7, loc="lower right")
+        for ax in panels:
+            (line,) = ax.plot(steps, med, ls, label=f"{label(r)} (n={r.get('n_train')})")
+            if bounded:
+                q25, q75 = np.array(r["mse_q25"], float), np.array(r["mse_q75"], float)
+                ax.fill_between(steps, q25, q75, color=line.get_color(), alpha=0.12)
+    for ax, ylim, title in (
+        (axes[0], (1e-5, 20), "bounded rollouts"),
+        (axes[1], (1e-5, 1e45), "rollouts that diverge"),
+    ):
+        for y, name in ((1, "predict 0"), (2, "decorrelated")):
+            ax.axhline(y, color="0.5", lw=0.8, ls="-.")
+            ax.text(16.2, y, name, va="center", fontsize=8, color="0.4")
+        ax.set_yscale("log")
+        ax.set_ylim(*ylim)
+        ax.set_xlabel("rollout step (frames, Δt = 1)")
+        ax.set_title(title, fontsize=10)
+        ax.legend(fontsize=7, loc="lower right")
+    axes[0].set_ylabel("MSE (normalized), median over test windows")
+    fig.suptitle(f"2D Kuramoto–Sivashinsky, L = {L:g}")
     fig.tight_layout()
     path.parent.mkdir(exist_ok=True)
     fig.savefig(path, dpi=150)

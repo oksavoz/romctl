@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import argparse
 import itertools
+import pathlib
 import time
 import warnings
 
@@ -261,7 +262,11 @@ def _clip_diverged(a: np.ndarray) -> np.ndarray:
     return a
 
 
-RK4_STABLE = 2.5  # RK4 is stable for real eigenvalues h * lambda > -2.78
+RK4_STABLE = 2.5
+MAX_EQUATION_TERMS = 5000  # above this, equations are left out of the results JSON
+CHECKPOINTS = (
+    pathlib.Path(__file__).resolve().parent / "checkpoints"
+)  # RK4 is stable for real eigenvalues h * lambda > -2.78
 
 
 def substeps(linear: np.ndarray, frame_dt: float, int_dt: float) -> int:
@@ -448,9 +453,23 @@ def main():
             "fit_seconds": row["fit_seconds"] + pod_seconds,
             "fit_device": "cpu",
             "r2_in_sample": row["r2_in_sample"],
-            "equations": f.equations(precision=4),
+            # Dense models (up to ~700k terms) would make the JSON tens of MB; the
+            # coefficients are always saved to checkpoints/ (with the POD basis).
+            "equations": (
+                f.equations(precision=4) if row["n_active"] <= MAX_EQUATION_TERMS else None
+            ),
         }
-        E.evaluate(f"{kind}_r{r}_{tag}", forecast, data, H=1, record=record)
+        name = f"{kind}_r{r}_{tag}"
+        CHECKPOINTS.mkdir(exist_ok=True)
+        np.savez_compressed(
+            CHECKPOINTS / f"{name}.npz",
+            Xi=f.Xi,
+            modes=pod.U,
+            scale=pod.scale,
+            mean=pod.mean,
+            feature_names=np.array(f.lib.names()),
+        )
+        E.evaluate(name, forecast, data, H=1, record=record)
 
 
 if __name__ == "__main__":
