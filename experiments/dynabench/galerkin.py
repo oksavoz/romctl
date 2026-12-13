@@ -33,11 +33,11 @@ import numpy as np
 try:
     from . import data as D
     from . import evaluate as E
-    from .run_sindy import POD, PODBasis, _clip_diverged, training_pairs
+    from .run_sindy import POD, PODBasis, rollout_latent, substeps, training_pairs
 except ImportError:  # run as a script
     import data as D
     import evaluate as E
-    from run_sindy import POD, PODBasis, _clip_diverged, training_pairs
+    from run_sindy import POD, PODBasis, rollout_latent, substeps, training_pairs
 
 
 class KSRHS:
@@ -72,6 +72,10 @@ class KSRHS:
 class GalerkinRHS:
     def __init__(self, pod: POD, ks: KSRHS):
         self.pod, self.ks = pod, ks
+        # Linear part in latent coordinates: diag(1/scale) U' Lin U diag(scale)
+        modes = pod.U.T.reshape(pod.rank, *pod.shape)
+        lin_modes = np.fft.ifft2(ks.lin * np.fft.fft2(modes)).real.reshape(pod.rank, -1)
+        self.linear = (pod.U.T @ lin_modes.T) * pod.scale[None, :] / pod.scale[:, None]
 
     def project(self, dudt: np.ndarray) -> np.ndarray:
         lead = dudt.shape[:-2]
@@ -86,23 +90,10 @@ def r2(pred: np.ndarray, y: np.ndarray) -> float:
 
 
 def make_forecast(g: GalerkinRHS, frame_dt: float, int_dt: float):
-    sub = max(1, int(round(frame_dt / int_dt)))
-    h = frame_dt / sub
-
     def forecast(hist: np.ndarray) -> np.ndarray:
-        a = g.pod.encode(hist[:, -1])
-        out = np.empty((a.shape[0], D.R, a.shape[1]))
-        with np.errstate(all="ignore"):
-            for k in range(D.R):
-                for _ in range(sub):
-                    k1 = g(a)
-                    k2 = g(a + 0.5 * h * k1)
-                    k3 = g(a + 0.5 * h * k2)
-                    k4 = g(a + h * k3)
-                    a = a + (h / 6) * (k1 + 2 * k2 + 2 * k3 + k4)
-                a = _clip_diverged(a)
-                out[:, k] = a
-        return g.pod.decode(out).astype(np.float32)
+        a0 = g.pod.encode(hist[:, -1])
+        A = rollout_latent(g, a0, D.R, frame_dt, False, int_dt)
+        return g.pod.decode(A).astype(np.float32)
 
     return forecast
 
@@ -155,6 +146,7 @@ def main():
             "r2_full_projected": r2_full,
             "r2_galerkin": r2_gal,
             "int_dt": args.int_dt,
+            "rk4_substeps_per_frame": substeps(g.linear, data.frame_dt, args.int_dt),
             "n_params": 0,
             "fit_seconds": 0.0,
         }

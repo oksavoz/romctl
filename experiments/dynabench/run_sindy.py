@@ -196,6 +196,11 @@ class QuadraticRHS:
     def __init__(self, lib: Library, Xi: np.ndarray):
         self.lib, self.Xi = lib, Xi
 
+    @property
+    def linear(self) -> np.ndarray:
+        """Linear block (r, r) of the model, for the step-size choice."""
+        return self.Xi[:, 1 : 1 + self.lib.r]
+
     def __call__(self, a: np.ndarray) -> np.ndarray:
         return self.lib.theta(a) @ self.Xi.T
 
@@ -253,13 +258,28 @@ def _clip_diverged(a: np.ndarray) -> np.ndarray:
     return a
 
 
+RK4_STABLE = 2.5  # RK4 is stable for real eigenvalues h * lambda > -2.78
+
+
+def substeps(linear: np.ndarray, frame_dt: float, int_dt: float) -> int:
+    """
+    RK4 substeps per frame: at most `int_dt` long, and short enough that h * |lambda| stays
+    inside RK4's stability region for every eigenvalue of the model's linear part. POD
+    modes carry some small-scale content, so the projected -lap^2 makes even a Galerkin
+    model stiff (|lambda| ~ 300 at rank 110, L = 22), and explicit steps of 0.05 blow up.
+    """
+    lam = np.abs(np.linalg.eigvals(linear)).max() if linear.size else 0.0
+    h = min(int_dt, RK4_STABLE / lam) if lam > 0 else int_dt
+    return max(1, int(np.ceil(frame_dt / h - 1e-9)))
+
+
 def rollout_latent(
     f: QuadraticRHS, a0: np.ndarray, n_frames: int, frame_dt: float, discrete: bool, int_dt: float
 ) -> np.ndarray:
     """(B, r) -> (B, n_frames, r)."""
     out = np.empty((a0.shape[0], n_frames, a0.shape[1]))
     a = a0.copy()
-    sub = max(1, int(round(frame_dt / int_dt)))
+    sub = substeps(f.linear, frame_dt, int_dt)
     h = frame_dt / sub
     with np.errstate(all="ignore"):
         for k in range(n_frames):
@@ -375,6 +395,7 @@ def main():
             Xi = stlsq(gram, thr, args.alpha)
             fit_seconds = time.perf_counter() - t0 + gram_seconds
             f = QuadraticRHS(lib, Xi)
+            sub = 1 if args.discrete else substeps(f.linear, data.frame_dt, args.int_dt)
             n_active = int(np.count_nonzero(f.Xi))
             forecast = make_forecast(f, pod, data.frame_dt, args.discrete, args.int_dt)
             t0 = time.perf_counter()
@@ -387,13 +408,14 @@ def main():
                 "val_step1_median": v1,
                 "val_stepR_median": vR,
                 "val_n_diverged": n_div,
+                "rk4_substeps_per_frame": sub,
                 "val_seconds": time.perf_counter() - t0,
             }
             scan.append(row)
             print(
                 f"[r={r} thr={thr:g}] active {n_active}, R2 {row['r2_in_sample']:.3f}, "
                 f"fit {fit_seconds:.1f}s, val median step1 {v1:.3g} step{D.R} {vR:.3g}, "
-                f"diverged {n_div}, val {row['val_seconds']:.1f}s",
+                f"diverged {n_div}, {sub} substeps, val {row['val_seconds']:.1f}s",
                 flush=True,
             )
             if best is None or vR < best[0]["val_stepR_median"]:
