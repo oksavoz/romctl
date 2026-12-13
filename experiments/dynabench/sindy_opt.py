@@ -201,6 +201,59 @@ def energy_preserving_fit(gram: Gram, mask: np.ndarray, lib: Library, ridge_rel:
     return Xi
 
 
+class BlockGram:
+    """
+    Per-equation sufficient statistics on a fixed support only: G_j = Theta_Sj' Theta_Sj and
+    B_j = Theta_Sj' y_j, with S_j = mask[j]. Costs sum_j |S_j|^2 per sample instead of
+    n_features^2, so a sparse support (the selection rules) reaches ranks where the full
+    Gram matrix would not fit.
+    """
+
+    def __init__(self, lib: Library, mask: np.ndarray, xs, ys, chunk: int = 20000):
+        r = lib.r
+        left = np.concatenate([[0], np.arange(1, r + 1), lib.I + 1])
+        right = np.concatenate([[0], np.zeros(r, int), lib.J + 1])
+        self.mask, self.S = mask, [np.flatnonzero(m) for m in mask]
+        self.G = [np.zeros((S.size, S.size)) for S in self.S]
+        self.B = [np.zeros(S.size) for S in self.S]
+        x, y = np.concatenate(xs), np.concatenate(ys)
+        for k in range(0, x.shape[0], chunk):
+            ext = np.concatenate([np.ones((min(chunk, x.shape[0] - k), 1)), x[k : k + chunk]], 1)
+            for j, S in enumerate(self.S):
+                th = ext[:, left[S]] * ext[:, right[S]]
+                self.G[j] += th.T @ th
+                self.B[j] += th.T @ y[k : k + chunk, j]
+        self.yy, self.ysum, self.n = (y**2).sum(0), y.sum(0), x.shape[0]
+
+    def fit(self, threshold: float = 0.0, max_iter: int = 20) -> np.ndarray:
+        """Least squares on each support, then STLSQ (threshold relative to target std)."""
+        s = np.sqrt(np.maximum(self.yy / self.n - (self.ysum / self.n) ** 2, 1e-300))
+        Xi = np.zeros(self.mask.shape)
+        for j, S in enumerate(self.S):
+            keep = np.ones(S.size, bool)
+            G, B = self.G[j], self.B[j]
+            ridge = 1e-10 * max(np.trace(G), 1e-300) / max(S.size, 1)
+            for _ in range(max_iter):
+                idx = np.flatnonzero(keep)
+                if not idx.size:
+                    break
+                w = _solve(G[np.ix_(idx, idx)], B[idx], ridge)
+                ok = np.abs(w) >= threshold * s[j]
+                if ok.all():
+                    Xi[j, S[idx]] = w
+                    break
+                keep[idx[~ok]] = False
+        return Xi
+
+    def r2(self, Xi: np.ndarray) -> float:
+        sse = 0.0
+        for j, S in enumerate(self.S):
+            w = Xi[j, S]
+            sse += self.yy[j] - 2 * w @ self.B[j] + w @ self.G[j] @ w
+        sst = (self.yy - self.ysum**2 / self.n).sum()
+        return float(1 - sse / sst)
+
+
 def selftest():
     """sr3 (relative=False, unbias=False) against pysindy.SR3 with the mapped parameters."""
     import warnings

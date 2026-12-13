@@ -17,6 +17,10 @@ median, divergences), as run_sindy.py does for STLSQ. Methods:
   masked          (Fourier) least squares on the translation/inversion selection-rule support
   masked_stlsq    (Fourier) STLSQ started from that support, relative threshold
 
+--block fits the masked methods from per-equation Gram blocks on the support only
+(sindy_opt.BlockGram), which reaches ranks where the full library's Gram matrix would not
+fit; --grid METHOD=t1,t2 overrides a method's thresholds.
+
 The whole scan goes to results/sparse_<basis>_r<r>_<tag>.json. With --test, the best fit of
 each method by validation mean VPT (ties: lower step-1 median), and the sparsest fit of each
 method whose validation mean VPT is within --tolerance of the best fit of any method at
@@ -98,6 +102,12 @@ def main():
     p.add_argument("--test", action="store_true", help="score selected fits on the test set")
     p.add_argument("--tolerance", type=float, default=0.05, help="relative VPT tolerance")
     p.add_argument("--tag", default="")
+    p.add_argument(
+        "--block",
+        action="store_true",
+        help="Fourier, masked methods only, per-equation Gram blocks (high ranks)",
+    )
+    p.add_argument("--grid", nargs="*", default=[], help="override a grid: METHOD=thr1,thr2,...")
     args = p.parse_args()
 
     data = D.load(args.L, n_train=args.n_train, keep_fine=True)
@@ -112,6 +122,13 @@ def main():
         orb = basis.orbit_ranks()
         ranks = [int(orb[np.argmin(np.abs(orb - r))]) for r in ranks]
     methods = [m for m in args.methods if args.basis == "fourier" or m not in FOURIER_ONLY]
+    if args.block:
+        if args.basis != "fourier":
+            raise SystemExit("--block needs --basis fourier")
+        methods = [m for m in methods if m in FOURIER_ONLY]
+    for g in args.grid:
+        m, v = g.split("=")
+        GRIDS[m] = [float(t) for t in v.split(",")]
     tag = f"L{args.L:g}_dt{data.frame_dt:g}_n{data.n_train}" + (f"_{args.tag}" if args.tag else "")
     print(f"basis {args.basis} ({basis_seconds:.0f}s), ranks {ranks}, methods {methods}")
 
@@ -119,15 +136,18 @@ def main():
         red = basis.truncate(r)
         lib = Library(r)
         xs, ys = thinned_pairs([red.encode(tr) for tr in fine], data.dt, args.max_samples)
-        t0 = time.perf_counter()
-        n_groups = args.groups if "ens_sr3" in methods else 1
-        gg = O.GroupedGram(lib, xs, ys, n_groups)
-        gram = gg.total
-        gram_seconds = time.perf_counter() - t0
         mask = triad_mask(red.kvec, red.parity, lib.I, lib.J) if args.basis == "fourier" else None
+        t0 = time.perf_counter()
+        if args.block:
+            gg, gram = None, O.BlockGram(lib, mask, xs, ys)
+        else:
+            n_groups = args.groups if "ens_sr3" in methods else 1
+            gg = O.GroupedGram(lib, xs, ys, n_groups)
+            gram = gg.total
+        gram_seconds = time.perf_counter() - t0
         print(
-            f"[r={r}] energy {red.energy_fraction:.4f}, {gram.n} samples, Gram "
-            f"{lib.n_features}^2 in {gram_seconds:.0f}s"
+            f"[r={r}] energy {red.energy_fraction:.4f}, {gram.n} samples, "
+            f"{'block Gram' if args.block else f'Gram {lib.n_features}^2'} in {gram_seconds:.0f}s"
             + (f", mask {int(mask.sum())} terms" if mask is not None else ""),
             flush=True,
         )
@@ -149,9 +169,9 @@ def main():
                 )
                 return Xi
             if method == "masked":
-                return O.refit(gram, mask)
+                return gram.fit(0.0) if args.block else O.refit(gram, mask)
             if method == "masked_stlsq":
-                return O.stlsq_masked(gram, mask, thr)
+                return gram.fit(thr) if args.block else O.stlsq_masked(gram, mask, thr)
             raise ValueError(method)
 
         scan, fits = [], {}
