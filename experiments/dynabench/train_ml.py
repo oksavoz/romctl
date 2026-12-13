@@ -248,6 +248,8 @@ def main():
             print("validation loss is not finite; stopping")
             break
 
+    if best_state is None:
+        raise RuntimeError("validation loss was never finite; nothing to evaluate")
     model.load_state_dict(best_state)
     model.eval()
     CHECKPOINTS.mkdir(exist_ok=True)
