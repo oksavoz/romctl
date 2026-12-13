@@ -112,6 +112,7 @@ def main():
     p.add_argument("--trap-max-rank", type=int, default=20, help="pysindy TrappingSR3 above: no")
     p.add_argument("--long-frames", type=int, default=200)
     p.add_argument("--int-dt", type=float, default=0.05)
+    p.add_argument("--tag", default="")
     args = p.parse_args()
     import pysindy as ps
 
@@ -208,9 +209,11 @@ def main():
             res["fits"].append(row)
             print(f"[r={r}] {json.dumps(row)}", flush=True)
         out["per_rank"][r] = res
-        (D.HERE / "results" / f"trapping_L{args.L:g}_n{data.n_train}.json").write_text(
-            json.dumps(out, indent=1)
-        )
+        (
+            D.HERE
+            / "results"
+            / f"trapping_L{args.L:g}_n{data.n_train}{'_' + args.tag if args.tag else ''}.json"
+        ).write_text(json.dumps(out, indent=1))
 
 
 if __name__ == "__main__":
