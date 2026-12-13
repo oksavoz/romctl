@@ -155,6 +155,52 @@ def stlsq_masked(gram: Gram, mask: np.ndarray, threshold: float, max_iter: int =
     return Xi
 
 
+def energy_preserving_fit(gram: Gram, mask: np.ndarray, lib: Library, ridge_rel: float = 1e-10):
+    """
+    Least squares on the support `mask` subject to an energy-preserving quadratic part,
+    sum_l b_l Q_l(b, b) = 0 for all b (TrappingSR3's equality constraints, Kaptanoglu et
+    al. 2021 eq. 5): for every monomial b_x b_y b_z, the coefficients that produce it in
+    b . Q(b, b) sum to zero. Meaningful only when the coordinates are orthonormal (|b|^2 is
+    the energy). One sparse KKT solve; H is block-diagonal (one block per equation).
+    """
+    import scipy.sparse as sp
+    import scipy.sparse.linalg as spla
+
+    r, p = mask.shape
+    G, B = gram.G, gram.B
+    ridge = ridge_rel * np.trace(G) / p
+    blocks, rhs, var = [], [], []  # var: (equation, column) per unknown
+    for j in range(r):
+        S = np.flatnonzero(mask[j])
+        blocks.append(G[np.ix_(S, S)] + ridge * np.eye(S.size))
+        rhs.append(B[S, j])
+        var += [(j, c) for c in S]
+    H = sp.block_diag(blocks, format="csr")
+    rows = {}
+    for v, (j, c) in enumerate(var):
+        q = c - 1 - r
+        if q < 0:
+            continue  # constant and linear terms are unconstrained
+        key = tuple(sorted((j, int(lib.I[q]), int(lib.J[q]))))
+        rows.setdefault(key, []).append(v)
+    C = sp.csr_matrix(
+        (
+            np.ones(sum(len(v) for v in rows.values())),
+            (
+                np.repeat(np.arange(len(rows)), [len(v) for v in rows.values()]),
+                np.concatenate(list(rows.values())),
+            ),
+        ),
+        shape=(len(rows), len(var)),
+    )
+    K = sp.bmat([[H, C.T], [C, None]], format="csc")
+    sol = spla.spsolve(K, np.concatenate([np.concatenate(rhs), np.zeros(len(rows))]))
+    Xi = np.zeros((r, p))
+    for v, (j, c) in enumerate(var):
+        Xi[j, c] = sol[v]
+    return Xi
+
+
 def selftest():
     """sr3 (relative=False, unbias=False) against pysindy.SR3 with the mapped parameters."""
     import warnings

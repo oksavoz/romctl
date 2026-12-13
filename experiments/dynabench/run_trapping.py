@@ -14,7 +14,12 @@ symmetric part, and the data-averaged energy flux <b . Q(b,b)> against <|b| |Q(b
 Fits (all on the same thinned (b, b_dot) samples, pysindy's PolynomialLibrary(2, bias)):
   dense           least squares
   masked          least squares on the selection-rule support (bases.triad_mask)
-  trap-global     TrappingSR3(method="global"): energy-preserving equality constraints,
+  dense-ep        least squares with energy-preserving equality constraints on Q (the
+                  constraints TrappingSR3's global method imposes), whole library,
+                  rank <= --trap-max-rank
+  masked-ep       the same on the selection-rule support (scales to rank ~100)
+  trap-global     (rank <= --trap-max-rank: pysindy's P tensors are r^4 x n_features)
+                  TrappingSR3(method="global"): energy-preserving equality constraints,
                   stability term with weight 1/eta, no sparsity (reg_weight_lam = 0)
   trap-local      TrappingSR3(method="local"): energy preservation as a penalty (beta)
 Each is scored on the validation windows (mean VPT), and run for --long-frames frames from
@@ -38,14 +43,14 @@ try:
     from .galerkin import KSRHS, GalerkinRHS
     from .run_sindy import Gram, Library, QuadraticRHS, make_forecast, rollout_latent, val_score
     from .run_sparse import thinned_pairs
-    from .sindy_opt import refit
+    from .sindy_opt import energy_preserving_fit, refit
 except ImportError:
     import data as D
     from bases import FourierBasis, quadratic_coefficients, triad_mask
     from galerkin import KSRHS, GalerkinRHS
     from run_sindy import Gram, Library, QuadraticRHS, make_forecast, rollout_latent, val_score
     from run_sparse import thinned_pairs
-    from sindy_opt import refit
+    from sindy_opt import energy_preserving_fit, refit
 
 
 def q_tensor(Xi: np.ndarray, lib: Library) -> np.ndarray:
@@ -99,11 +104,12 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     p.add_argument("--L", type=float, default=22.0)
     p.add_argument("--n-train", type=int, default=100)
-    p.add_argument("--ranks", type=int, nargs="+", default=[8, 16, 20])
+    p.add_argument("--ranks", type=int, nargs="+", default=[16, 20, 36, 68])
     p.add_argument("--max-samples", type=int, default=20_000)
     p.add_argument("--etas", type=float, nargs="+", default=[1e4, 1e2, 1e0])
     p.add_argument("--betas", type=float, nargs="+", default=[1e2, 1e0])
     p.add_argument("--max-iter", type=int, default=100)
+    p.add_argument("--trap-max-rank", type=int, default=20, help="pysindy TrappingSR3 above: no")
     p.add_argument("--long-frames", type=int, default=200)
     p.add_argument("--int-dt", type=float, default=0.05)
     args = p.parse_args()
@@ -134,9 +140,15 @@ def main():
 
         fits = [("galerkin", None, Xg), ("dense", None, refit(gram, np.ones_like(mask)))]
         fits.append(("masked", None, refit(gram, mask)))
-        trap = [("trap-global", eta) for eta in args.etas] + [
-            ("trap-local", beta) for beta in args.betas
-        ]
+        if r <= args.trap_max_rank:  # whole library: sparse KKT too large beyond
+            fits.append(("dense-ep", None, energy_preserving_fit(gram, np.ones_like(mask), lib)))
+        fits.append(("masked-ep", None, energy_preserving_fit(gram, mask, lib)))
+        trap = (
+            []
+            if r > args.trap_max_rank
+            else [("trap-global", eta) for eta in args.etas]
+            + [("trap-local", beta) for beta in args.betas]
+        )
         for name, par in trap:
             if name == "trap-global":
                 opt = ps.TrappingSR3(
