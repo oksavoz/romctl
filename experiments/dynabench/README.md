@@ -87,8 +87,12 @@ Every model is a forecast function scored by `evaluate.py` on the same test wind
    | CNN plain | 2.7e9 | 9.1e-4 / 2.8e9 | 2300 | 4 |
    | CNN zero-mean only | 6.4e12 | 4.0e-4 / 7.1e12 | 2300 | 3 |
    | CNN σ = 0.03 | 2.49 | 1.4e-3 / 2.69 | 17 | 6 |
-   | CNN zero-mean, σ = 0.01 / 0.03 / 0.1 | 464 / 1.78 / 1.78 | … / 8.5e-4 / 1.79 | 2300 / 0 / 0 | 6 / 8 / 6 |
-   | ResNet zero-mean, σ = 0.01 / 0.03 / 0.1 | 4.46 / 1.19 / 1.57 | … / 3.7e-4 / 1.53 | 73 / 0 / 0 | 10 / 11 / 9 |
+   | CNN zero-mean, σ = 0.01 | 464 | 5.3e-4 / 454 | 2300 | 6 |
+   | CNN zero-mean, σ = 0.03 | 1.78 | 8.5e-4 / 1.77 | 0 | 8 |
+   | CNN zero-mean, σ = 0.1 | 1.78 | 2.2e-3 / 1.79 | 0 | 6 |
+   | ResNet zero-mean, σ = 0.01 | 4.46 | 1.8e-4 / 4.56 | 73 | 10 |
+   | ResNet zero-mean, σ = 0.03 | 1.19 | 3.7e-4 / 1.23 | 0 | 11 |
+   | ResNet zero-mean, σ = 0.1 | 1.57 | 1.0e-3 / 1.53 | 0 | 9 |
 
    σ = 0.03 with zero-mean was picked on the validation column; the networks are reported both ways:
    protocol-faithful (`queue_l22.sh`) and stabilized (`--zero-mean --noise 0.03`, tag `stab`,
