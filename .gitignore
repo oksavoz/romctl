@@ -49,3 +49,7 @@ sweeps/
 ref/
 old/
 obsidian/
+
+# Dynabench comparison: large generated data and checkpoints stay out of git
+experiments/dynabench/cache/
+experiments/dynabench/checkpoints/
