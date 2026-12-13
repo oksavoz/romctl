@@ -205,7 +205,7 @@ def table(L: float) -> str:
     for pat in pats:
         for path in sorted(glob.glob(str(RESULTS / f"{pat}.json"))):
             d = json.loads(pathlib.Path(path).read_text())
-            if d.get("data", {}).get("L", L) != L:
+            if "smoke" in d["name"] or d.get("data", {}).get("L", L) != L:
                 continue
             rows.append(d)
     lines = [

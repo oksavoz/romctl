@@ -35,6 +35,12 @@ Every model is a forecast function scored by `evaluate.py` on the same test wind
 | `run_sindy.py` | POD + quadratic SINDy (continuous or discrete), Gram-matrix STLSQ, threshold picked on validation |
 | `galerkin.py` | Intrusive POD-Galerkin model at the same ranks: the best a quadratic model in r POD modes can do |
 | `compare.py` | Summary table and MSE-vs-step figure |
+| `bases.py` | Energy-ranked real Fourier basis (the POD basis translation invariance predicts); selection-rule support (`triad_mask`); exact quadratic coefficients by polarization |
+| `sparsity.py` | Diagnostic: is the Galerkin / least-squares model sparse in POD vs Fourier coordinates? |
+| `sindy_opt.py` | Gram-matrix SR3 (L0/L1), relative-threshold STLSQ, bagging (E-SINDy), masked and energy-preserving fits, `BlockGram` for high ranks; `python sindy_opt.py` checks SR3 against pysindy |
+| `run_sparse.py` | Optimizer x basis x rank scans scored on validation VPT; `--test` scores the selected fits |
+| `run_trapping.py` | pysindy TrappingSR3 at low rank, energy-preserving constrained fits, long rollouts |
+| `sparse_report.py` | Pareto figure, coefficient-vs-Galerkin figure, `results/sparse_summary_L22.md` |
 
 ## Protocol as implemented
 
@@ -124,6 +130,72 @@ Every model is a forecast function scored by `evaluate.py` on the same test wind
 10. **Environment.** Python pinned to 3.12 (Hydra 1.3.2 fails on 3.14). pysindy 2.1 moved discrete time to
    `ps.DiscreteSINDy`. pysindy's STLSQ was too slow at these library sizes, hence the Gram-matrix
    implementation (agrees to 1e-9; `run_sindy.py --selftest`).
+
+## Sparsity study (2026-12-13)
+
+Follow-up to finding 9: why is the best POD + SINDy model dense, and does any optimizer fix it?
+All runs at n_train = 100, continuous time, validation mean VPT for selection.
+
+1. **POD modes are Fourier modes rotated within symmetry shells.** For statistically homogeneous
+   data on a periodic square, POD = Fourier in the infinite-data limit, with each D4 orbit of
+   wavevectors ({(±m, ±n), (±n, ±m)}, 4 or 8 real modes) degenerate. The computed POD modes put a
+   median 97% of their power in one orbit but only 51% in one ±k pair: `eigh` returns an arbitrary
+   rotation inside each orbit. That rotation turns the triad-sparse quadratic term dense.
+2. **In a Fourier basis the model is sparse; in POD it is not** (`sparsity.py`,
+   `results/sparsity_L22_n100.json`). Translation + inversion symmetry allows a_i a_j in da_l/dt
+   only if k_l = ±k_i ± k_j and the parities match (`bases.triad_mask`). The least-squares-optimal
+   quadratic model on symmetric data obeys the same rule, closure included.
+
+   | rank | exact Galerkin nonzeros, POD | same, Fourier | symmetry support | dense LS fit: mass inside support (Fourier) |
+   |---|---|---|---|---|
+   | 36 | 25,308 of 25,308 | 648 | 736 (2.9%) | 93% |
+   | 68 | 164,219 of 164,220 | 2,498 | 2,682 (1.6%) | 98.6% |
+   | 108 | 647,422 of 647,460 | 6,392 | 6,744 (1.0%) | 99.4% |
+
+   Fourier and POD at the same rank keep the same energy (0.920 / 0.990 / 0.9987) and give the
+   same dense fit (R² and val VPT within noise).
+3. **Restricting the library to the symmetry support beats the dense fit** (val, n = 100):
+   r = 36: VPT 2.81 vs 2.62, diverged 2 vs 17; r = 68: 3.86 vs 3.56; r = 108: **7.16 vs 6.34**,
+   step-1 2.1e-3 vs 3.2e-3, with 6,744 instead of 647,460 terms. The r = 108 sparse model at
+   n = 100 matches the dense POD model at n = 1000 (val 7.25).
+4. **In the Fourier basis every optimizer finds this sparse model on its own** (`run_sparse.py`,
+   `figures/sparse_pareto_L22.png`). STLSQ (absolute or relative threshold), SR3-L0, SR3-L1 and
+   E-SINDy (SR3-L0 bagged over 10 trajectory groups, 20 bags) all reach a plateau whose support
+   is the symmetry support: e.g. r = 108 STLSQ 0.01: 6,007 terms (77 outside the support), val VPT
+   7.20, 0 diverged; SR3-L0 0.03: 5,821 terms (1 outside), 7.18; E-SINDy 0.03: 5,780 (0 outside),
+   7.13. Below the support size, skill drops fast (r = 108: 2,500 terms → VPT 4). In POD
+   coordinates the same thresholds gave strictly worse models (finding 9). **The optimizer was
+   not the problem; the coordinates were.**
+5. **Sparsity also helps stability at r = 68**, the rank where every model diverges often.
+   Test set (2300 windows): dense 1563 diverged (VPT mean 3.64); symmetry support 1432 (3.92);
+   SR3-L1 0.03 (1,784 terms, all inside the support) **44** diverged, VPT mean 4.28, step-16
+   median 2.65. At r = 36 all sparse fits have test VPT mean 2.70–2.78 and 0–4 diverged vs dense
+   2.63 / 20. No r = 108 test evaluation exists (run stopped, see "Not done").
+6. **The fitted sparse model is interpretable against the true equation**
+   (`figures/sparse_coefs_L22.png`, r = 68): the fitted quadratic coefficients sit on the exact
+   Galerkin ones (relative error 15%), while the fitted linear (diagonal) coefficients are
+   shifted toward damping (relative error 44%). The closure of the truncated modes shows up as
+   extra linear damping, not as new terms.
+7. **TrappingSR3's premise fails for 2D KS.** It needs an energy-preserving quadratic term in
+   coordinates where |b|² is the energy. The u-form nonlinearity is not (d/dt ½∫u² contains
+   −½∫u|∇u|²); the totally symmetric part of the exact Galerkin Q is 71–82% of its norm at
+   ranks 8–68. (Global boundedness of 2D KS is itself an open problem.) Imposing the
+   energy-preserving constraints that TrappingSR3's global method uses (`sindy_opt.energy_preserving_fit`,
+   sparse KKT; matches pysindy TrappingSR3(global) to 1e-15 in R² at r = 8) on the r = 36
+   symmetry support: R² 0.53 → 0.32, val VPT 2.81 → 2.15. pysindy's TrappingSR3 itself only runs
+   at low rank (its P tensors are r⁴ × n_features; at r = 16, three 30-iteration fits did not finish in ~2 h while sharing the CPU); at r = 8 no model has
+   any skill (R² ≈ 0.03) and the final PW still had a positive eigenvalue (no trapping region).
+8. **Long rollouts (200 frames from the 50 val initial states, r = 36):** dense 19/50 diverge,
+   symmetry support 5/50, energy-preserving 1/50; the bounded ones do not reproduce the
+   attractor's energy (symmetry support: mean |b|² 32 vs true 936, decays; energy-preserving:
+   8,556, too large).
+
+Not done (stopped at the user's request): POD-basis scans with SR3 / relative STLSQ / E-SINDy
+(`queue_sparse_b.sh`), r = 108 masked fits and all r = 108 test evaluations (the r = 108 scan
+rows were recovered from the log into `results/sparse_fourier_r108_L22_dt1_n100.json`, marked
+`partial`), TrappingSR3 at r = 16 and energy-preserving fits at r ≥ 68, the higher-rank
+(r = 148/196/252, `--block`) and n_train = 1000 runs (`queue_sparse2.sh`). The Pareto figure has
+no POD curves for that reason.
 
 ## Departures from the vault note
 
