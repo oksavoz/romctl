@@ -31,6 +31,17 @@ time (Cox & Matthews 2002, with the contour-integral coefficients of Kassam &
 Trefethen 2005), which integrates the stiff linear part exactly. The solver runs
 on an `n_grid`^2 grid; observations are spectrally truncated to `n_obs`^2, so the
 observed field is band-limited rather than aliased.
+
+Hermitian symmetry
+------------------
+The state is stored in rfft2's half-plane layout. The kx = 0 and kx = Nyquist
+columns hold both +ky and -ky, which for a real field are complex conjugates.
+Nothing in the time stepper enforces this: round-off seeds an anti-Hermitian part
+in those columns, which `irfft2` silently discards (so it is invisible in u) and
+which the nonlinear term never damps, while the linear operator grows it at the
+unstable rate kappa^2 - kappa^4. Left alone it grows from 1e-16 to ~1e15 in a few
+hundred time units, then leaks back through round-off and the solve blows up
+(t ~ 350 at L = 16). `_hermitian` projects those columns back after every step.
 """
 
 from __future__ import annotations
@@ -146,8 +157,19 @@ class KuramotoSivashinsky2D(DynamicalSystem):
         uy = np.fft.irfft2(1j * self.ky * u_hat, s=(n, n))
         return -0.5 * np.fft.rfft2(ux**2 + uy**2) * self.dealias
 
+    def _hermitian(self, v: np.ndarray) -> np.ndarray:
+        """
+        Project the self-conjugate columns (kx = 0 and kx = Nyquist) of a half-plane
+        spectrum onto Hermitian symmetry, v(-ky) = conj(v(ky)). See the module docstring.
+        """
+        neg = (-np.arange(self.n_grid)) % self.n_grid  # row index of -ky
+        for j in (0, -1):
+            col = v[:, j]
+            v[:, j] = 0.5 * (col + np.conj(col[neg]))
+        return v
+
     def _step(self, v: np.ndarray) -> np.ndarray:
-        """One ETDRK4 step in Fourier space."""
+        """One ETDRK4 step in Fourier space, followed by the Hermitian projection."""
         Nv = self._nonlinear(v)
         a = self.E2 * v + self.Q * Nv
         Na = self._nonlinear(a)
@@ -155,7 +177,8 @@ class KuramotoSivashinsky2D(DynamicalSystem):
         Nb = self._nonlinear(b)
         c = self.E2 * a + self.Q * (2 * Nb - Nv)
         Nc = self._nonlinear(c)
-        return self.E * v + Nv * self.f1 + 2 * (Na + Nb) * self.f2 + Nc * self.f3
+        v = self.E * v + Nv * self.f1 + 2 * (Na + Nb) * self.f2 + Nc * self.f3
+        return self._hermitian(v)
 
     # -- observation --------------------------------------------------------
 
@@ -209,7 +232,7 @@ class KuramotoSivashinsky2D(DynamicalSystem):
         n_samples = int(round((self.t_end - self.t0) / self.dt)) + 1
         t = self.t0 + self.dt * np.arange(n_samples, dtype=float)
 
-        v = np.fft.rfft2(x0 - x0.mean())
+        v = self._hermitian(np.fft.rfft2(x0 - x0.mean()))
         states = np.empty((n_samples, 1, self.n_obs, self.n_obs))
         states[0, 0] = self.observe(np.fft.irfft2(v, s=x0.shape))
         for i in range(1, n_samples):

@@ -186,19 +186,29 @@ def check_lyapunov_1d(L: float = 22.0, t_spin=200.0, t_meas=2000.0) -> dict:
     n = sys.n_grid
     x = np.arange(n) * L / n
     rng = np.random.default_rng(0)
-    u1 = sum(0.1 * rng.standard_normal() * np.cos(2 * np.pi * m * x / L + rng.uniform(0, 6.3))
-             for m in range(1, 5))
+    u1 = sum(
+        0.1 * rng.standard_normal() * np.cos(2 * np.pi * m * x / L + rng.uniform(0, 6.3))
+        for m in range(1, 5)
+    )
     u0 = np.ones((n, 1)) * u1[None, :]
     lam, _ = _lyapunov(L, 0, t_spin, t_meas, project=project, u0=u0)
-    return {"L": L, "lambda_1d": lam, "t_meas": t_meas,
-            "note": "compare with Cvitanovic, Davidchack & Siminos (2010) for L = 22"}
+    return {
+        "L": L,
+        "lambda_1d": lam,
+        "t_meas": t_meas,
+        "note": "compare with Cvitanovic, Davidchack & Siminos (2010) for L = 22",
+    }
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     p.add_argument("--L", type=float, nargs="+", default=[16.0, 22.0])
-    p.add_argument("--only", nargs="+", default=None,
-                   choices=["linear", "dt", "mean", "dynamics", "lyapunov", "lyap1d"])
+    p.add_argument(
+        "--only",
+        nargs="+",
+        default=None,
+        choices=["linear", "dt", "mean", "dynamics", "lyapunov", "lyap1d"],
+    )
     args = p.parse_args()
     which = set(args.only or ["linear", "dt", "mean", "dynamics", "lyapunov", "lyap1d"])
 
@@ -209,24 +219,31 @@ def main():
         t0 = time.time()
         if "linear" in which:
             res["linear"] = check_linear(L)
-            print(f"[L={L:g}] linear growth: max |rate - exact| = {res['linear']['max_abs_err']:.2e}")
+            err = res["linear"]["max_abs_err"]
+            print(f"[L={L:g}] linear growth: max |rate - exact| = {err:.2e}")
         if "dt" in which:
             res["dt"] = check_dt(L)
-            print(f"[L={L:g}] dt convergence: errors {np.array(res['dt']['rel_max_err'])}, "
-                  f"ratios {np.round(res['dt']['ratios'], 1)} (expect ~16)")
+            print(
+                f"[L={L:g}] dt convergence: errors {np.array(res['dt']['rel_max_err'])}, "
+                f"ratios {np.round(res['dt']['ratios'], 1)} (expect ~16)"
+            )
         if which & {"mean", "dynamics"}:
             mean, dyn = check_mean_and_dynamics(L)
             res["mean"], res["dynamics"] = mean, dyn
             print(f"[L={L:g}] max |spatial mean| = {mean['max_abs_spatial_mean']:.2e}")
             print(f"[L={L:g}] std(u) vs t: {dyn['std_u_vs_t']}")
-            print(f"[L={L:g}] late relative rate of change: "
-                  f"{np.round(dyn['late_rel_rate_of_change_per_traj'], 3)}")
+            print(
+                f"[L={L:g}] late relative rate of change: "
+                f"{np.round(dyn['late_rel_rate_of_change_per_traj'], 3)}"
+            )
             print(f"[L={L:g}] persistence MSE vs lag: {dyn['persistence_mse_vs_lag_time']}")
         if "lyapunov" in which:
             res["lyapunov"] = check_lyapunov(L)
             ly = res["lyapunov"]
-            print(f"[L={L:g}] lambda_1 = {ly['mean']:.4f} per seed {np.round(ly['per_seed'], 4)}"
-                  f" -> Lyapunov time {ly['lyapunov_time']}")
+            print(
+                f"[L={L:g}] lambda_1 = {ly['mean']:.4f} per seed {np.round(ly['per_seed'], 4)}"
+                f" -> Lyapunov time {ly['lyapunov_time']}"
+            )
         if "lyap1d" in which and L == 22.0:
             res["lyap1d"] = check_lyapunov_1d(22.0)
             print(f"[L=22, 1D] lambda_1 = {res['lyap1d']['lambda_1d']:.4f}")
