@@ -116,8 +116,8 @@ Every model is a forecast function scored by `evaluate.py` on the same test wind
    CNN H=1 diverges even with σ = 0.03 (σ was tuned on CNN/ResNet H=8 only).
 9. **Sparsity does not help the POD + SINDy arm here.** At every rank, validation VPT falls
    monotonically with the STLSQ threshold; the selected models are dense (r = 110: all 683,760 terms
-   of the quadratic library, ridge α = 0.05). Rank matters most: r = 34 and 68 cannot beat
-   persistence/VPT 4 because the POD floor alone is 0.098 / 0.0096 per frame. Discrete-time SINDy is
+   of the quadratic library, ridge α = 0.05). Rank matters most: r = 34 and 68 reach VPT 2 and 4 at best,
+   since the POD floor alone is 0.098 / 0.0096 per frame. Discrete-time SINDy is
    worse than continuous at every rank (it diverges at r ≥ 68). The threshold was first chosen by
    the validation step-16 median, which picked models with no terms (= persistence); it is now the
    validation mean VPT.
