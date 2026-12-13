@@ -73,7 +73,28 @@ Every model is a forecast function scored by `evaluate.py` on the same test wind
    containing the Galerkin model is therefore no guarantee of a usable model here.
 5. **dynabench 0.4.4 `ResNet` bug:** its residual blocks sit in a plain list, so they are never trained,
    moved to the GPU or saved. Fixed by a subclass in `train_ml.py`.
-6. **Environment.** Python pinned to 3.12 (Hydra 1.3.2 fails on 3.14). pysindy 2.1 moved discrete time to
+6. **Plain one-step training gives unstable rollouts.** The protocol-faithful CNN (n_train = 1000,
+   H = 8) reaches one-step MSE 7e-4, yet its rollout error grows ~10× per step (median MSE 1e12 at
+   step 16, every window diverged, VPT 3 vs persistence 2); H = 1 is worse (1e44). The error spectrum
+   shows the growth in the spatial-mean mode and in a band around |k| ≈ 10, i.e. directions the
+   training data never constrain. Rollouts get *worse* as one-step training improves (step-16
+   median 7 after the first 1000 steps, 1e12 at the end), so early stopping on one-step MSE does not help.
+7. **Input noise fixes it.** Training on inputs perturbed by N(0, σ²) (targets clean), with the
+   output's spatial mean projected out (exact: the data are mean-free), 30k-step sweep at n = 1000, H = 8:
+
+   | variant | val step-16 median | test step-1 / step-16 median | test diverged | test VPT |
+   |---|---|---|---|---|
+   | CNN plain | 2.7e9 | 9.1e-4 / 2.8e9 | 2300 | 4 |
+   | CNN zero-mean only | 6.4e12 | 4.0e-4 / 7.1e12 | 2300 | 3 |
+   | CNN σ = 0.03 | 2.49 | 1.4e-3 / 2.69 | 17 | 6 |
+   | CNN zero-mean, σ = 0.01 / 0.03 / 0.1 | 464 / 1.78 / 1.78 | … / 8.5e-4 / 1.79 | 2300 / 0 / 0 | 6 / 8 / 6 |
+   | ResNet zero-mean, σ = 0.01 / 0.03 / 0.1 | 4.46 / 1.19 / 1.57 | … / 3.7e-4 / 1.53 | 73 / 0 / 0 | 10 / 11 / 9 |
+
+   σ = 0.03 with zero-mean was picked on the validation column; the networks are reported both ways:
+   protocol-faithful (`queue_l22.sh`) and stabilized (`--zero-mean --noise 0.03`, tag `stab`,
+   `queue_l22_stab.sh`). Step 16 is ≈ 2.8 Lyapunov times, so even a stable model sits near the
+   decorrelated value 2 there; VPT and the step-wise curve are the informative numbers.
+8. **Environment.** Python pinned to 3.12 (Hydra 1.3.2 fails on 3.14). pysindy 2.1 moved discrete time to
    `ps.DiscreteSINDy`. pysindy's STLSQ was too slow at these library sizes, hence the Gram-matrix
    implementation (agrees to 1e-9; `run_sindy.py --selftest`).
 
@@ -84,4 +105,5 @@ Every model is a forecast function scored by `evaluate.py` on the same test wind
   set at every n_train is an exact prefix and every data budget shares the same validation data.
 - Normalization uses the std of the full training split, so MSE units are the same at every n_train.
 - No Lyapunov-based choice of frame spacing: at L = 22, Δt = 1 already gives a meaningful horizon.
+- Networks are also trained with input noise and a zero-mean output (see 7); Dynabench uses neither.
 - NeuralPDE is not included (by request); the FNO is not included yet.
