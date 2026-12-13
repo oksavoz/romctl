@@ -98,8 +98,7 @@ def sr3(
     G, B = gram.G / gram.n, gram.B / gram.n / s
     p = G.shape[0]
     chol = _chol or scipy.linalg.cho_factor(G + np.eye(p) / nu, check_finite=False)
-    xi = scipy.linalg.cho_solve(chol, B, check_finite=False)
-    w = xi.copy()
+    w = _solve(G, B, 1e-10 * np.trace(G) / p)  # least-squares start, as pysindy
     for _ in range(max_iter):
         xi = scipy.linalg.cho_solve(chol, B + w / nu, check_finite=False)
         if reg == "l0":
