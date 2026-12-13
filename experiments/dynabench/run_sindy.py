@@ -199,6 +199,14 @@ class QuadraticRHS:
 
     def __init__(self, lib: Library, Xi: np.ndarray):
         self.lib, self.Xi = lib, Xi
+        # Evaluate only the library columns some equation uses: a sparse model is then
+        # cheap to integrate (theta(a) dominates the cost of a dense one).
+        cols = np.flatnonzero(np.any(Xi != 0, axis=0))
+        r = lib.r
+        left = np.concatenate([[0], np.arange(1, r + 1), lib.I + 1])
+        right = np.concatenate([[0], np.zeros(r, int), lib.J + 1])
+        self._left, self._right = left[cols], right[cols]
+        self._XiT = np.ascontiguousarray(Xi[:, cols].T)
 
     @property
     def linear(self) -> np.ndarray:
@@ -206,7 +214,8 @@ class QuadraticRHS:
         return self.Xi[:, 1 : 1 + self.lib.r]
 
     def __call__(self, a: np.ndarray) -> np.ndarray:
-        return self.lib.theta(a) @ self.Xi.T
+        ext = np.concatenate([np.ones((a.shape[0], 1)), a], 1)
+        return (ext[:, self._left] * ext[:, self._right]) @ self._XiT
 
     def equations(self, precision: int = 4) -> list[str]:
         names = self.lib.names()
