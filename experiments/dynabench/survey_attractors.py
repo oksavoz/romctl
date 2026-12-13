@@ -13,7 +13,6 @@ Result (2026-12-12): L=16 settles in 18/32 trajectories (several intermittently)
 not a usable chaotic test case; L=22 and L=32 settle in 0/32.
 """
 
-
 import pathlib
 
 import numpy as np
