@@ -25,6 +25,17 @@ improvement, and training stops after `patience`, keeping the best weights.
 
 The whole training split lives on the GPU as one tensor; batches are gathered by indexing.
 
+Closed-loop stability (departures from plain Dynabench, both off by default)
+-----------------------------------------------------------------------------
+With plain one-step training, the L=22 CNN reaches one-step MSE ~1e-3 yet its rollouts
+grow ~10x per step (MSE ~1e12 at step 16): errors in the spatial-mean mode and in a band
+around |k| ~ 10 are amplified, because the training data never constrain the map off the
+attractor. Two standard remedies:
+- `--noise s`: add N(0, s^2) to the input frames during training (targets stay clean), so
+  the network learns to pull perturbed states back (Sanchez-Gonzalez et al. 2020).
+- `--zero-mean`: subtract the spatial mean of each predicted frame. The cached data are
+  mean-free by construction (see generate.py), so this is exact, not an approximation.
+
 dynabench 0.4.4 bug: `ResNet` keeps its residual blocks in a plain Python list, so they are
 not registered as submodules (not in .parameters(), not moved by .to(), not in state_dict).
 `ResNet` below re-wraps them in an nn.ModuleList.
@@ -64,12 +75,28 @@ class ResNet(_DynabenchResNet):
         self.resblocks = nn.ModuleList(self.resblocks)
 
 
-def build_model(name: str, H: int, layers: int, channels: int, kernel: int) -> nn.Module:
+class ZeroMean(nn.Module):
+    """Wrap a model so that each predicted frame has zero spatial mean."""
+
+    def __init__(self, inner: nn.Module):
+        super().__init__()
+        self.inner = inner
+
+    def forward(self, x):
+        y = self.inner(x)
+        return y - y.mean(dim=(-2, -1), keepdim=True)
+
+
+def build_model(
+    name: str, H: int, layers: int, channels: int, kernel: int, zero_mean: bool = False
+) -> nn.Module:
     if name == "cnn":
-        return CNN(H, 1, hidden_layers=layers, hidden_channels=channels, kernel_size=kernel)
-    if name == "resnet":
-        return ResNet(H, 1, resblock_layers=layers, resblock_channels=channels, kernel_size=kernel)
-    raise ValueError(f"unknown model {name!r}")
+        m = CNN(H, 1, hidden_layers=layers, hidden_channels=channels, kernel_size=kernel)
+    elif name == "resnet":
+        m = ResNet(H, 1, resblock_layers=layers, resblock_channels=channels, kernel_size=kernel)
+    else:
+        raise ValueError(f"unknown model {name!r}")
+    return ZeroMean(m) if zero_mean else m
 
 
 def count_params(model: nn.Module) -> int:
@@ -157,6 +184,8 @@ def main():
     p.add_argument("--patience", type=int, default=20, help="intervals without improvement")
     p.add_argument("--lr-patience", type=int, default=6)
     p.add_argument("--min-lr", type=float, default=1e-6)
+    p.add_argument("--noise", type=float, default=0.0, help="input noise std (normalized)")
+    p.add_argument("--zero-mean", action="store_true", help="project out the output's mean")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--no-tf32", action="store_true", help="strict fp32 convolutions")
     p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
@@ -184,7 +213,9 @@ def main():
     val = torch.from_numpy(data.val).to(device)
     print(f"data: {data.info()}")
 
-    model = build_model(args.model, args.H, args.layers, args.channels, args.kernel).to(device)
+    model = build_model(
+        args.model, args.H, args.layers, args.channels, args.kernel, args.zero_mean
+    ).to(device)
     n_params = count_params(model)
     print(f"{args.model}: {n_params} parameters on {device}")
 
@@ -207,6 +238,8 @@ def main():
         running = 0.0
         for _ in range(args.interval):
             x, y = sample_batch(train, args.H, args.batch_size, gen)
+            if args.noise > 0:
+                x = x + args.noise * torch.randn(x.shape, device=device, generator=gen)
             loss = torch.mean((model(x) - y) ** 2)
             opt.zero_grad(set_to_none=True)
             loss.backward()
