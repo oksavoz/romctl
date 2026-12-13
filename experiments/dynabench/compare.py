@@ -2,7 +2,7 @@
 Collect results/*.json into a summary table and the MSE-vs-rollout-step figure.
 
     uv run python experiments/dynabench/compare.py --L 22
-    uv run python experiments/dynabench/compare.py --L 22 --include smoke   # also smoke runs
+    uv run python experiments/dynabench/compare.py --L 22 --include smoke short  # + smoke, sweeps
 
 Writes results/summary_L<L>.md and figures/mse_vs_step_L<L>.png. Curves are medians over
 test windows with an IQR band (means are dominated by the few diverging rollouts; they are
@@ -30,7 +30,7 @@ def load(L: float, frame_dt: float, include: list[str]) -> list[dict]:
         d = r.get("data", {})
         if d.get("L") != L or d.get("frame_dt", frame_dt) != frame_dt:
             continue
-        tagged = [t for t in ("smoke",) if t in r["name"]]
+        tagged = [t for t in ("smoke", "short") if t in r["name"]]
         if any(t not in include for t in tagged):
             continue
         recs.append(r)
