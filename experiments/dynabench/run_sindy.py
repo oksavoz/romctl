@@ -21,7 +21,10 @@ For each POD rank r and STLSQ threshold:
      sampled finer). Discrete time (--discrete): x_{k+1} = f(x_k) at the frame spacing.
      Above --max-samples, the fit uses every k-th (state, derivative) pair, so the
      library matrix stays in memory; derivatives are always taken at full resolution.
-  5. Validation: the median MSE at step R on the validation windows picks the threshold.
+  5. Validation: the mean valid prediction time (VPT, steps before MSE > 0.5) on the
+     validation windows picks the threshold, ties going to the lower step-1 median. (The
+     step-R median, used first, is past the predictability horizon and rewarded models that
+     do not forecast: no active terms, i.e. persistence, or strong damping toward 0.)
   6. Test: rollouts of the selected model per rank, plus the POD projection floor.
 
 Rollouts stay in latent space: encode the last history frame, integrate R frames, decode
@@ -317,13 +320,19 @@ def floor_mse(pod: POD, frames: np.ndarray, window_stride=8) -> np.ndarray:
     return out
 
 
-def val_score(forecast, data: D.KSData) -> tuple[float, float, int]:
-    """Median MSE at step 1 and step R on all validation windows, and # diverged."""
+def val_score(forecast, data: D.KSData) -> dict:
+    """Step-1 / step-R medians, mean and median VPT, and # diverged on all validation windows."""
     windows = D.window_starts(data.val.shape[0], data.val.shape[1], stride=8)
     mse, _ = E.rollout_mse(forecast, data.val, windows, H=1, batch=len(windows))
+    s = E.summarize(mse, data.frame_dt)
     m = np.where(np.isfinite(mse), mse, np.inf)
-    n_div = int((~np.isfinite(mse).all(axis=1) | (mse > E.DIVERGED).any(axis=1)).sum())
-    return float(np.median(m[:, 0])), float(np.median(m[:, -1])), n_div
+    return {
+        "val_step1_median": float(np.median(m[:, 0])),
+        "val_stepR_median": float(np.median(m[:, -1])),
+        "val_vpt_mean": s["vpt_mean"],
+        "val_vpt_median": s["vpt_median"],
+        "val_n_diverged": s["n_diverged"],
+    }
 
 
 def main():
@@ -399,29 +408,29 @@ def main():
             n_active = int(np.count_nonzero(f.Xi))
             forecast = make_forecast(f, pod, data.frame_dt, args.discrete, args.int_dt)
             t0 = time.perf_counter()
-            v1, vR, n_div = val_score(forecast, data)
+            v = val_score(forecast, data)
             row = {
                 "threshold": thr,
                 "n_active": n_active,
                 "fit_seconds": fit_seconds,
                 "r2_in_sample": gram.r2(Xi),
-                "val_step1_median": v1,
-                "val_stepR_median": vR,
-                "val_n_diverged": n_div,
+                **v,
                 "rk4_substeps_per_frame": sub,
                 "val_seconds": time.perf_counter() - t0,
             }
             scan.append(row)
             print(
                 f"[r={r} thr={thr:g}] active {n_active}, R2 {row['r2_in_sample']:.3f}, "
-                f"fit {fit_seconds:.1f}s, val median step1 {v1:.3g} step{D.R} {vR:.3g}, "
-                f"diverged {n_div}, {sub} substeps, val {row['val_seconds']:.1f}s",
+                f"fit {fit_seconds:.1f}s, val median step1 {v['val_step1_median']:.3g} "
+                f"step{D.R} {v['val_stepR_median']:.3g}, VPT mean {v['val_vpt_mean']:.2f}, "
+                f"diverged {v['val_n_diverged']}, {sub} substeps, val {row['val_seconds']:.1f}s",
                 flush=True,
             )
-            if best is None or vR < best[0]["val_stepR_median"]:
-                best = (row, f)
+            key = (-v["val_vpt_mean"], v["val_step1_median"])
+            if best is None or key < best[0]:
+                best = (key, row, f)
 
-        row, f = best
+        _, row, f = best
         forecast = make_forecast(f, pod, data.frame_dt, args.discrete, args.int_dt)
         record = {
             "model": kind,
