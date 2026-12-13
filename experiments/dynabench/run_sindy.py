@@ -12,6 +12,10 @@ For each POD rank r and STLSQ threshold:
   2. Latent coordinates scaled to unit variance per mode, so one STLSQ threshold means the
      same thing for every mode.
   3. Quadratic library with bias: it contains the exact Galerkin model of the truncated KS.
+     Fitted by STLSQ (same algorithm as pysindy.STLSQ, checked by --selftest) on the Gram
+     matrix Theta'Theta, accumulated once per rank: pysindy's STLSQ refits on the full
+     library matrix for every target and iteration, which took 30 s at rank 33 with 20
+     trajectories and scales as (#features)^2 x #samples.
   4. Continuous time: x_dot by 2nd-order finite differences per trajectory on the fine
      samples (dt = 0.5; the networks see only frames, SINDy sees the same trajectories
      sampled finer). Discrete time (--discrete): x_{k+1} = f(x_k) at the frame spacing.
@@ -38,7 +42,7 @@ import time
 import warnings
 
 import numpy as np
-import pysindy as ps
+import scipy.linalg
 
 try:
     from . import data as D
@@ -102,26 +106,118 @@ class POD:
 # -- fitting --------------------------------------------------------------------------------
 
 
-def make_model(threshold: float, alpha: float, discrete: bool):
-    lib = ps.PolynomialLibrary(degree=2, include_bias=True)
-    opt = ps.STLSQ(threshold=threshold, alpha=alpha)
-    if discrete:
-        return ps.DiscreteSINDy(optimizer=opt, feature_library=lib)
-    return ps.SINDy(optimizer=opt, feature_library=lib)
+class Library:
+    """Degree-2 polynomial library with bias, in pysindy's PolynomialLibrary order."""
+
+    def __init__(self, r: int):
+        self.r = r
+        pairs = list(itertools.combinations_with_replacement(range(r), 2))
+        self.I = np.array([p[0] for p in pairs], dtype=int)
+        self.J = np.array([p[1] for p in pairs], dtype=int)
+        self.n_features = 1 + r + len(pairs)
+
+    def theta(self, a: np.ndarray) -> np.ndarray:
+        """(n, r) -> (n, n_features)."""
+        return np.concatenate([np.ones((a.shape[0], 1)), a, a[:, self.I] * a[:, self.J]], 1)
+
+    def names(self) -> list[str]:
+        quad = [f"x{i}^2" if i == j else f"x{i} x{j}" for i, j in zip(self.I, self.J)]
+        return ["1", *[f"x{i}" for i in range(self.r)], *quad]
+
+
+class Gram:
+    """
+    Sufficient statistics of the regression target ~ Theta(x): G = Theta'Theta,
+    B = Theta'Y, plus sum(Y^2) and sum(Y) for R^2. Accumulated in chunks, so the library
+    matrix is never held in memory whole, and shared by every threshold.
+    """
+
+    def __init__(self, lib: Library, x: np.ndarray, y: np.ndarray, chunk: int = 20000):
+        p, r = lib.n_features, y.shape[1]
+        self.G, self.B = np.zeros((p, p)), np.zeros((p, r))
+        for k in range(0, x.shape[0], chunk):
+            th = lib.theta(x[k : k + chunk])
+            self.G += th.T @ th
+            self.B += th.T @ y[k : k + chunk]
+        self.yy, self.ysum, self.n = (y**2).sum(0), y.sum(0), x.shape[0]
+
+    def r2(self, Xi: np.ndarray) -> float:
+        """In-sample R^2 of Theta @ Xi.T, pooled over targets."""
+        sse = (
+            self.yy
+            - 2 * np.einsum("jp,pj->j", Xi, self.B)
+            + np.einsum("jp,pq,jq->j", Xi, self.G, Xi)
+        )
+        sst = self.yy - self.ysum**2 / self.n
+        return float(1 - sse.sum() / sst.sum())
+
+
+def _solve(G: np.ndarray, b: np.ndarray, alpha: float) -> np.ndarray:
+    A = G + alpha * np.eye(G.shape[0])
+    try:
+        return scipy.linalg.solve(A, b, assume_a="pos", check_finite=False)
+    except (np.linalg.LinAlgError, scipy.linalg.LinAlgError):
+        return np.linalg.lstsq(A, b, rcond=None)[0]
+
+
+def stlsq(gram: Gram, threshold: float, alpha: float, max_iter: int = 20, unbias: bool = True):
+    """
+    Sequentially thresholded least squares, as pysindy.STLSQ: ridge regression on the
+    active terms, zero those with |coef| < threshold, repeat until the support is stable;
+    then (unbias) refit the support by ordinary least squares. Works on the Gram matrix,
+    which makes it independent of the number of samples. Returns Xi, shape (r, p).
+    """
+    G, B = gram.G, gram.B
+    p, r = B.shape
+    Xi = np.zeros((r, p))
+    W0 = _solve(G, B, alpha)  # first iteration: same (full) support for every target
+    for j in range(r):
+        w = W0[:, j]
+        S = np.ones(p, bool)
+        for _ in range(max_iter):
+            keep = np.abs(w) >= threshold
+            if keep.all():
+                break
+            idx = np.flatnonzero(S)
+            S[idx[~keep]] = False
+            if not S.any():
+                break
+            w = _solve(G[np.ix_(S, S)], B[S, j], alpha)
+        if S.any():
+            if unbias:
+                w = _solve(G[np.ix_(S, S)], B[S, j], 1e-10 * np.trace(G) / p)
+            Xi[j, S] = w
+    return Xi
+
+
+class QuadraticRHS:
+    """f(a) = Theta(a) @ Xi.T."""
+
+    def __init__(self, lib: Library, Xi: np.ndarray):
+        self.lib, self.Xi = lib, Xi
+
+    def __call__(self, a: np.ndarray) -> np.ndarray:
+        return self.lib.theta(a) @ self.Xi.T
+
+    def equations(self, precision: int = 4) -> list[str]:
+        names = self.lib.names()
+        return [
+            " + ".join(f"{row[k]:.{precision}g} {names[k]}" for k in np.flatnonzero(row)) or "0"
+            for row in self.Xi
+        ]
 
 
 def training_pairs(latent: list[np.ndarray], dt: float, discrete: bool, max_samples: int | None):
     """
-    (x, target) arrays for the regression: target = x_dot (continuous, finite differences
-    per trajectory) or x_{k+1} (discrete). Thinned to at most `max_samples` rows.
+    (x, target) arrays for the regression: target = x_dot (continuous, 2nd-order finite
+    differences per trajectory) or x_{k+1} (discrete). Thinned to at most `max_samples` rows.
     """
     if discrete:
         xs = [a[:-1] for a in latent]
         ys = [a[1:] for a in latent]
     else:
-        fd = ps.FiniteDifference(order=2)
         xs = latent
-        ys = [fd(a, t=dt) for a in latent]
+        ys = [np.gradient(a, dt, axis=0, edge_order=2) for a in latent]
     x, y = np.concatenate(xs), np.concatenate(ys)
     if max_samples and x.shape[0] > max_samples:
         k = int(np.ceil(x.shape[0] / max_samples))
@@ -129,42 +225,26 @@ def training_pairs(latent: list[np.ndarray], dt: float, discrete: bool, max_samp
     return x, y
 
 
-def fit(x: np.ndarray, y: np.ndarray, dt: float, threshold: float, alpha: float, discrete: bool):
-    model = make_model(threshold, alpha, discrete)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        if discrete:  # x and y are already (x_k, x_{k+1}) pairs across trajectories
-            model.fit(x, t=dt, x_next=y)
-        else:
-            model.fit(x, t=dt, x_dot=y)
-    return model
+def selftest():
+    """Check stlsq against pysindy.STLSQ on a small random sparse quadratic problem."""
+    import pysindy as ps
 
-
-class QuadraticRHS:
-    """f(a) = Theta(a) @ Xi.T for pysindy's degree-2 PolynomialLibrary with bias."""
-
-    def __init__(self, model, r: int):
-        self.Xi = np.asarray(model.coefficients())  # (r, n_features)
-        pairs = list(itertools.combinations_with_replacement(range(r), 2))
-        self.I = np.array([p[0] for p in pairs])
-        self.J = np.array([p[1] for p in pairs])
-        names = model.get_feature_names()
-        expected = 1 + r + len(pairs)
-        if len(names) != expected or self.Xi.shape != (r, expected):
-            raise RuntimeError(f"unexpected library layout: {len(names)} features")
-        # Check against pysindy on random states
-        a = np.random.default_rng(0).standard_normal((5, r))
+    rng = np.random.default_rng(0)
+    r, lib = 4, Library(4)
+    x = rng.standard_normal((2000, r))
+    Xi_true = rng.standard_normal((r, lib.n_features)) * (rng.random((r, lib.n_features)) < 0.3)
+    y = lib.theta(x) @ Xi_true.T + 0.05 * rng.standard_normal((2000, r))
+    for thr in (0.0, 0.1, 0.5):
+        ours = stlsq(Gram(lib, x, y), thr, 0.05)
+        opt = ps.STLSQ(threshold=thr, alpha=0.05)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            ref = model.predict(a)
-        if not np.allclose(self(a), ref, rtol=1e-8, atol=1e-10):
-            raise RuntimeError("QuadraticRHS disagrees with model.predict")
-
-    def theta(self, a: np.ndarray) -> np.ndarray:
-        return np.concatenate([np.ones((a.shape[0], 1)), a, a[:, self.I] * a[:, self.J]], 1)
-
-    def __call__(self, a: np.ndarray) -> np.ndarray:
-        return self.theta(a) @ self.Xi.T
+            opt.fit(lib.theta(x), y)
+        ref = opt.coef_
+        print(
+            f"threshold {thr}: max |ours - pysindy| = {np.abs(ours - ref).max():.2e}, "
+            f"support equal: {np.array_equal(ours != 0, ref != 0)}"
+        )
 
 
 def _clip_diverged(a: np.ndarray) -> np.ndarray:
@@ -206,11 +286,6 @@ def make_forecast(f: QuadraticRHS, pod: POD, frame_dt: float, discrete: bool, in
     return forecast
 
 
-def r2(f: QuadraticRHS, x: np.ndarray, y: np.ndarray) -> float:
-    pred = f(x)
-    return float(1 - np.sum((y - pred) ** 2) / np.sum((y - y.mean(axis=0)) ** 2))
-
-
 def floor_mse(pod: POD, frames: np.ndarray, window_stride=8) -> np.ndarray:
     """Per-window, per-step MSE of the POD projection of the true targets."""
     windows = D.window_starts(frames.shape[0], frames.shape[1], window_stride)
@@ -245,7 +320,10 @@ def main():
     p.add_argument("--int-dt", type=float, default=0.05, help="RK4 step (continuous time)")
     p.add_argument("--max-samples", type=int, default=200_000)
     p.add_argument("--tag", default="")
+    p.add_argument("--selftest", action="store_true", help="check stlsq against pysindy")
     args = p.parse_args()
+    if args.selftest:
+        return selftest()
 
     data = D.load(args.L, n_train=args.n_train, frame_dt=args.frame_dt, keep_fine=True)
     fine = data.fine["train"]  # (n, T, ny, nx) at the cache dt
@@ -285,12 +363,18 @@ def main():
             flush=True,
         )
 
+        lib = Library(r)
+        t0 = time.perf_counter()
+        gram = Gram(lib, x, y)
+        gram_seconds = time.perf_counter() - t0
+        print(f"[r={r}] Gram matrix {lib.n_features}^2 in {gram_seconds:.1f}s", flush=True)
+
         scan, best = [], None
         for thr in args.thresholds:
             t0 = time.perf_counter()
-            model = fit(x, y, dt_fit, thr, args.alpha, args.discrete)
-            fit_seconds = time.perf_counter() - t0
-            f = QuadraticRHS(model, r)
+            Xi = stlsq(gram, thr, args.alpha)
+            fit_seconds = time.perf_counter() - t0 + gram_seconds
+            f = QuadraticRHS(lib, Xi)
             n_active = int(np.count_nonzero(f.Xi))
             forecast = make_forecast(f, pod, data.frame_dt, args.discrete, args.int_dt)
             t0 = time.perf_counter()
@@ -299,7 +383,7 @@ def main():
                 "threshold": thr,
                 "n_active": n_active,
                 "fit_seconds": fit_seconds,
-                "r2_in_sample": r2(f, x, y),
+                "r2_in_sample": gram.r2(Xi),
                 "val_step1_median": v1,
                 "val_stepR_median": vR,
                 "val_n_diverged": n_div,
@@ -313,9 +397,9 @@ def main():
                 flush=True,
             )
             if best is None or vR < best[0]["val_stepR_median"]:
-                best = (row, model, f)
+                best = (row, f)
 
-        row, model, f = best
+        row, f = best
         forecast = make_forecast(f, pod, data.frame_dt, args.discrete, args.int_dt)
         record = {
             "model": kind,
@@ -326,13 +410,14 @@ def main():
             "alpha": args.alpha,
             "int_dt": args.int_dt,
             "n_fit_samples": int(x.shape[0]),
+            "fit_seconds_note": "POD + Gram matrix + STLSQ at the selected threshold",
             "scan": scan,
             "n_active_terms": row["n_active"],
             "n_params": row["n_active"],
             "fit_seconds": row["fit_seconds"] + pod_seconds,
             "fit_device": "cpu",
             "r2_in_sample": row["r2_in_sample"],
-            "equations": model.equations(precision=4),
+            "equations": f.equations(precision=4),
         }
         E.evaluate(f"{kind}_r{r}_{tag}", forecast, data, H=1, record=record)
 
