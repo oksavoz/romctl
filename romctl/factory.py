@@ -23,7 +23,9 @@ With a single trajectory (`n_train: 1, n_test: null`) the system starts from its
 configured initial state. Otherwise every initial state is drawn with
 `DynamicalSystem.sample_initial_state`, from independent streams per split, so
 the test set does not change when `n_train` does, and the first `n` training
-trajectories are the same for every `n_train >= n`.
+trajectories are the same for every `n_train >= n`. A system with an excitation
+input (`DynamicalSystem.sample_input`) draws each trajectory's input from the
+same stream, after its initial state.
 """
 
 from __future__ import annotations
@@ -114,7 +116,11 @@ class DatasetFactory:
         trajs = []
         for i in range(n):
             rng = np.random.default_rng([self.trajectory_seed, stream, i])
-            trajs.append(system.generate(system.sample_initial_state(rng)))
+            x0 = system.sample_initial_state(rng)
+            # Drawn after x0 from the same stream, so initial states don't depend on
+            # whether the system has an excitation input.
+            u_fn = system.sample_input(rng)
+            trajs.append(system.generate(x0) if u_fn is None else system.generate(x0, u_fn=u_fn))
         return trajs
 
     def build(self) -> Dataset:

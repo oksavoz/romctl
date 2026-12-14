@@ -15,7 +15,7 @@ dependencies = [
 ]
 
 [tool.setuptools]
-packages = ["romctl", "romctl.systems"]
+packages = ["romctl", "romctl.systems", "romctl.control"]
 
 [dependency-groups]
 dev = [
