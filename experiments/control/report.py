@@ -182,7 +182,11 @@ def power_balance():
     lines = [
         "## Power-balance constrained SINDYc (exploratory)",
         "",
-        f"Exact checks: {r['checks']}",
+        "Exact checks on the true triad: "
+        + ", ".join(f"{k} = {v:.2g}" for k, v in r["checks"].items()),
+        "",
+        "Median over noise seeds, except: max eig L_s is the largest over seeds, bounded the",
+        "smallest (fraction of 10 long random-input rollouts of the model that stay bounded).",
         "",
     ]
     groups = {}
@@ -190,20 +194,23 @@ def power_balance():
         groups.setdefault((row["n_train"], row["noise"], row["method"]), []).append(row)
     rows = []
     for (n, noise, method), g in groups.items():
-        med = {k: float(np.median([x[k] for x in g])) for k in g[0] if isinstance(g[0][k], float)}
+
+        def med(k):
+            return float(np.median([x[k] for x in g]))
+
         rows.append(
             [
                 n,
                 _g(noise, "g"),
                 method,
                 len(g),
-                _g(med["coef_rel_error"], ".1e"),
-                _g(float(np.median([x["spurious"] for x in g])), "g"),
-                _g(med["energy_violation"], ".1e"),
-                _g(med["max_eig_Ls"], "+.1e"),
-                _g(med["median_forecast_nrmse"]),
-                _g(med["injected_power_rel_error"], ".1e"),
-                _g(med["bounded_fraction"], ".2f"),
+                _g(med("coef_rel_error"), ".1e"),
+                _g(med("spurious"), "g"),
+                _g(med("energy_violation"), ".1e"),
+                _g(max(x["max_eig_Ls"] for x in g), "+.2f"),
+                _g(med("median_forecast_nrmse")),
+                _g(med("injected_power_rel_error"), ".1e"),
+                _g(min(x["bounded_fraction"] for x in g), ".1f"),
             ]
         )
     lines.append(

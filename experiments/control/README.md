@@ -4,7 +4,7 @@ Stage M0 of the MHD plan (`obsidian/notes/MHD Plan.md`, local vault): a closed-l
 the pipeline, the triad MHD model made a forced, dissipative, actuated plant, SINDYc identification,
 and LQR / SINDy-MPC on the true plants with controllers built from the true model, the identified
 model and DMDc. Everything is plant-independent; a PDE plant plugs into the same interface
-(below).
+(below). The power-balance constrained fit (plan item B) is at the end, marked exploratory.
 
 These scripts are hardcoded experiments, not wired into `scripts/run.py`. They build their data
 through the Hydra config and `DatasetFactory` (so the data is exactly what the pipeline would fit)
@@ -15,8 +15,9 @@ and fit SINDYc with `romctl.sindy.fit_model`.
 ```bash
 uv run pytest                                             # 31 tests, ~10 s
 uv run python experiments/control/identify.py             # ~1 min
-uv run python experiments/control/control.py              # ~25 min (bound sweeps; --no-sweep: ~5 min)
+uv run python experiments/control/control.py              # ~25 min; --no-sweep: ~5 min
 uv run python experiments/control/control.py --horizon-study   # ~3 min, Duffing MPC diagnostic
+uv run python experiments/control/power_balance.py        # exploratory, ~12 min
 uv run python experiments/control/report.py               # results/summary.md from the JSON
 ```
 
@@ -45,8 +46,8 @@ source or boundary settings. The state it returns is what the loop records and t
 ## The plants and tasks
 
 **Forced Duffing** `x'' + 0.2 x' - x + x^3 = u` (double well, `gamma = 1`, so `u` is the force).
-Target: the saddle `x = v = 0`, an unstable equilibrium. Its instability "saturates" at the bottom of
-a well, `(±1, 0)`.
+Target: the saddle `x = v = 0`, an unstable equilibrium. Its instability "saturates" at the bottom
+of a well, `(±1, 0)`.
 
 **Triad MHD** (`conf/data/triad.yaml`): `nu = mu = 0.1`, a constant forcing `0.5` on `B2` and the
 actuator on `B1`. The forcing holds a laminar equilibrium `a* = (0, 0, 0, 0, B2* = 1, 0)`, which is
@@ -60,9 +61,10 @@ plays no part; that is why the forcing is on `B2`.
 **Identification data.** 8 trajectories of 20 time units, `dt = 0.01`, random initial states
 (Duffing `[-2, 2]^2`, triad `[-1, 1]^6`), random ZOH steps on the actuator (`|u| <= 1`, held 1.0 /
 0.5 time units). 4 held-out test trajectories (20 / 10 time units) with new initial states and new
-step sequences, and 4 with multisine inputs (5 random frequencies in `[0.05, 1]`, `|u| <= 1`), an input kind not seen
-in training. Library: polynomial in `(x, u)` with a constant (degree 3 for Duffing, 2 for the
-triad), STLSQ threshold 0.05 (the repo defaults), second-order finite differences.
+step sequences, and 4 with multisine inputs (5 random frequencies in `[0.05, 1]`, `|u| <= 1`), an
+input kind not seen in training. Library: polynomial in `(x, u)` with a constant (degree 3 for
+Duffing, 2 for the triad), STLSQ threshold 0.05 (the repo defaults), second-order finite
+differences.
 
 **Control.** Control interval 0.1, `Q = I`, `R = 0.1`, the same weights and bounds for every
 controller. Prediction models: true or SINDYc model with 2 RK4 substeps per interval, or DMDc on
@@ -113,9 +115,9 @@ the forecast is the identified ODE integrated from the true initial state with t
   term at 1%); coefficient error 4.4e-3 / 6.4e-3 at 1%.
 - **Data diversity matters more than data length for the triad.** One trajectory fails at every
   length (97 spurious terms at 20 time units, 145 at 1), while trajectory count fixes it: 1 → 97
-  spurious, 2 → 56, 4 → 2, 8 and 16 → exact. Duffing is exact from a single trajectory of 5 time units.
-  The reason: the forced, dissipative triad collapses onto the (V3, B1, B2) subspace within a few
-  time units (V1, V2, B3 have RMS 0.01–0.02 after t = 5, versus 0.2–0.6 for the others), so all
+  spurious, 2 → 56, 4 → 2, 8 and 16 → exact. Duffing is exact from a single trajectory of 5 time
+  units. The reason: the forced, dissipative triad collapses onto the (V3, B1, B2) subspace within a
+  few time units (V1, V2, B3 have RMS 0.01–0.02 after t = 5, versus 0.2–0.6 for the others), so all
   library columns containing V1, V2 or B3 are nearly collinear. The condition number of the
   column-normalized library is 571 for one trajectory versus 9.6 for eight. This carries over to
   MHD: forced and controlled runs can confine the state to a low-dimensional set, so identification
@@ -198,10 +200,10 @@ Findings:
    several initial guesses, or an energy-based terminal cost are the obvious remedies; none is
    implemented.
 4. **The triad island-recovery task does not separate LQR from MPC.** At every bound, LQR and MPC
-   from the true or SINDYc model give the same trajectories (to plotting precision), and both
-   fail below 0.2. Prototyped variants (horizon 50 at bound 0.1, steering to the mirror island state)
-   also gave LQR = MPC. The reason is visible in the figure: the controller saturates for ~2 time units,
-   which removes the island, and from then on the error decays at the `B2` dissipation rate
+   from the true or SINDYc model give the same trajectories (to plotting precision), and both fail
+   below 0.2. Prototyped variants (horizon 50 at bound 0.1, steering to the mirror island state)
+   also gave LQR = MPC. The reason is visible in the figure: the controller saturates for ~2 time
+   units, which removes the island, and from then on the error decays at the `B2` dissipation rate
    `5 mu = 0.5` (from 0.94 to 0.01 takes `ln(94) / 0.5 = 9.1`; settling times 9.0–9.6). The input
    does not reach `B2` at linear order. Doing better would need a nonlinear strategy (driving `B2`
    through the quadratic couplings), and MPC found none. So the plan's warning holds: this triad
@@ -222,6 +224,83 @@ Findings:
    one input), depending on machine load, against a control interval of 0.1 and e-folding times of
    0.52 (triad) and 1.1 (Duffing saddle). Wall clock on a shared laptop, single-threaded; nothing
    was optimized for real time.
+
+## Power-balance constrained SINDYc (exploratory)
+
+`power_balance.py`, plan item B, on the forced, dissipative, actuated triad. With forcing,
+dissipation and an input, energy is not conserved, but the physics fixes how it changes:
+
+    dE/dt = a · a' = a · (c + input terms)  +  a^T L_s a  +  a · Q(a, a)
+                     injected (free)           <= 0          = 0
+
+The fit is constrained so that (i) the quadratic part in the state is energy-preserving,
+`a · Q(a, a) = 0` for every `a` (one linear equality per cubic monomial, 56 rows), and (ii) the
+symmetric linear part `L_s = (L + L^T) / 2` is negative semidefinite (a semidefinite constraint).
+The constant term and every term with an input are left free: they are the injection. It is STLSQ
+with the constraints in every least-squares solve (cvxpy, Clarabel); zeroing a coefficient keeps
+the problem feasible because the constraints are homogeneous. The same code without constraints
+(plain least squares) is the reference, so the comparison isolates the constraints; pysindy's
+STLSQ (the pipeline's, with a ridge term 0.05) is shown for reference. The two agree closely with
+8 trajectories and differ with 2, where the library is ill-conditioned and the ridge term matters.
+
+**Exact checks against the true triad.** The true coefficients satisfy the equality constraints
+exactly (residual 0.0), `max |a · Q(a, a)|` over 2000 random unit vectors is 4e-16, and
+`max eig L_s = −0.2` (the damping of `V1` and `B1`, the least damped modes).
+
+Triad data as in the identification study (8 trajectories, or the first 2), with Gaussian
+noise of the given fraction of each state's standard deviation (3 noise seeds). Median over
+seeds, except `max eig L_s` (largest over seeds) and `bounded` (smallest over seeds: fraction of
+10 rollouts of the model over 100 time units, random step inputs, that stay below 1e3). NRMSE on
+the 4 held-out step-input trajectories; `P_in` is the injected power `a · (c + input terms)`
+along them, compared with the true `a · (c + B u)`.
+
+| train traj. | noise | method | seeds | coef. rel. error | spurious | max abs(a·Q(a,a)) | max eig L_s | NRMSE | P_in rel. error | bounded |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 8 | 0 | stlsq | 1 | 1.5e-03 | 0 | 2.3e-03 | -0.20 | 0.0138 | 1.0e-02 | 1.0 |
+| 8 | 0 | constrained | 1 | 1.3e-03 | 0 | 1.1e-15 | -0.20 | 0.0134 | 1.0e-02 | 1.0 |
+| 8 | 0 | pysindy | 1 | 1.5e-03 | 0 | 2.3e-03 | -0.20 | 0.0138 | 1.0e-02 | 1.0 |
+| 8 | 0.01 | stlsq | 3 | 9.5e-03 | 3 | 3.6e-02 | -0.19 | 0.0642 | 9.5e-03 | 1.0 |
+| 8 | 0.01 | constrained | 3 | 2.4e-03 | 0 | 2.2e-14 | -0.20 | 0.0132 | 9.5e-03 | 1.0 |
+| 8 | 0.01 | pysindy | 3 | 9.5e-03 | 3 | 3.6e-02 | -0.19 | 0.0642 | 9.5e-03 | 1.0 |
+| 8 | 0.03 | stlsq | 3 | 5.1e-02 | 27 | 2.2e-01 | -0.14 | 0.158 | 4.2e-02 | 1.0 |
+| 8 | 0.03 | constrained | 3 | 1.6e-02 | 12 | 8.9e-16 | -0.19 | 0.0774 | 1.0e-02 | 1.0 |
+| 8 | 0.03 | pysindy | 3 | 5.1e-02 | 27 | 2.2e-01 | -0.14 | 0.157 | 4.2e-02 | 1.0 |
+| 2 | 0 | stlsq | 1 | 4.2e-02 | 13 | 1.8e-01 | -0.19 | 0.163 | 2.8e-02 | 1.0 |
+| 2 | 0 | constrained | 1 | 1.2e-03 | 0 | 6.7e-16 | -0.19 | 0.0163 | 9.8e-03 | 1.0 |
+| 2 | 0 | pysindy | 1 | 9.6e-03 | 56 | 4.6e-02 | -0.19 | 0.0326 | 1.1e-02 | 1.0 |
+| 2 | 0.01 | stlsq | 3 | 1.6e-01 | 36 | 8.7e-01 | -0.11 | 0.621 | 2.5e-02 | 1.0 |
+| 2 | 0.01 | constrained | 3 | 8.9e-03 | 5 | 7.2e-16 | -0.19 | 0.0334 | 1.1e-02 | 1.0 |
+| 2 | 0.01 | pysindy | 3 | 1.1e-01 | 64 | 6.5e-01 | -0.10 | 0.382 | 1.3e-02 | 1.0 |
+| 2 | 0.03 | stlsq | 3 | 4.6e-01 | 87 | 2.4e+00 | +0.10 | 0.959 | 7.1e-02 | 0.8 |
+| 2 | 0.03 | constrained | 3 | 9.9e-02 | 59 | 8.9e-16 | -0.16 | 0.208 | 4.8e-02 | 1.0 |
+| 2 | 0.03 | pysindy | 3 | 4.1e-01 | 91 | 2.0e+00 | +0.13 | 1.31 | 6.2e-02 | 0.7 |
+
+- **The constraints hold to round-off in every fit** (`|a · Q(a, a)| <= 2e-14`), while the
+  unconstrained fits violate energy conservation of the quadratic part by 2e-3 (clean data) up to
+  3 (2 trajectories, 3% noise), and with 2 noisy trajectories they have an anti-dissipative linear
+  part (`max eig L_s` up to +0.13).
+- **They make the fit markedly more data-efficient and noise-robust.** With 2 clean trajectories
+  the constrained fit recovers the exact support (error 1.2e-3, as good as 8 trajectories), where
+  plain STLSQ has 13 spurious terms and pysindy 56. With 8 trajectories and 1% noise: 0 spurious
+  terms vs 3, coefficient error 2.4e-3 vs 9.5e-3, forecast NRMSE 0.013 vs 0.064. With 2
+  trajectories and 1% noise: 5 vs 36 / 64 spurious, NRMSE 0.033 vs 0.62 / 0.38. Presumably the
+  equality constraints tie the coefficients of the weakly excited modes (`V1, V2, B3`, behind the
+  collinear library columns of the identification study) to those of the well-excited ones.
+- **Boundedness only separates the methods at the worst data** (2 trajectories, 3% noise): in the
+  worst seed 2 and 3 of 10 long rollouts leave the bound for plain STLSQ and pysindy, none for the
+  constrained fit. In all other cases every model stays bounded; the triad's dissipation is strong
+  enough that unconstrained models rarely blow up.
+- **Injected power** is identified to ~1% in the good-data cases by every method (about the size of
+  the input-gain error, 0.989 vs 1); with noise the constrained fit is better or equal in median
+  (1.0e-2 vs 4.2e-2 at 8 trajectories, 3% noise), but not in every seed.
+- **Cost.** The constrained fit (cvxpy with a semidefinite constraint, every STLSQ iteration) takes
+  6 s (2 trajectories) to 18 s (8) on this laptop, against 3.5–8 s for the same code unconstrained
+  and 0.2 s for pysindy (8 trajectories). Acceptable for a 6-mode model; for larger ROMs the
+  semidefinite constraint would need a cheaper formulation, or could be dropped: it was never
+  binding here (every constrained fit has `max eig L_s <= −0.16`), so the energy-preserving
+  equalities did all the work.
+- Limits: one system, in its own energy-orthonormal coordinates, with a library that contains the
+  true model; threshold not tuned. Exploratory, as the brief asks.
 
 ## Decisions and why
 
@@ -286,6 +365,11 @@ Findings:
   `predict` during the forecast (~6 ms per call). `PolynomialModel.from_sindy` gives the same
   right-hand side in ~6 µs; using it in `simulate_model` for polynomial libraries would be a
   one-function change, left alone here to keep the open-loop path unchanged.
+- **Power-balance constraints beyond the triad.** The energy-preserving constraint holds in the
+  triad's own (orthonormal, energy-norm) coordinates. For POD coordinates of MHD fields it needs
+  POD in the energy inner product (velocity and magnetic field together), and the injection
+  terms then include boundary and source work. Whether the constrained model also gives better
+  controllers under noise is untested; the control study used clean data only.
 - **M1.** A PDE plant implements `step` (see above); POD encoding goes in the controller or a thin
   wrapper. The data-diversity result says identification runs on MUG need varied initial states
   (not just longer runs).

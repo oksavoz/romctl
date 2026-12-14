@@ -142,3 +142,30 @@
 | N = 40 (4 time units) | 18.8 | 14.9 | ✗ |
 | N = 60 (6 time units) | 16.7 | 12.6 | 13.3 |
 
+## Power-balance constrained SINDYc (exploratory)
+
+Exact checks on the true triad: true_energy_residual = 0, true_energy_violation = 4.4e-16, true_max_eig_Ls = -0.2
+
+Median over noise seeds, except: max eig L_s is the largest over seeds, bounded the
+smallest (fraction of 10 long random-input rollouts of the model that stay bounded).
+
+| train traj. | noise | method | seeds | coef. rel. error | spurious | max abs(a·Q(a,a)) | max eig L_s | NRMSE | P_in rel. error | bounded |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 8 | 0 | stlsq | 1 | 1.5e-03 | 0 | 2.3e-03 | -0.20 | 0.0138 | 1.0e-02 | 1.0 |
+| 8 | 0 | constrained | 1 | 1.3e-03 | 0 | 1.1e-15 | -0.20 | 0.0134 | 1.0e-02 | 1.0 |
+| 8 | 0 | pysindy | 1 | 1.5e-03 | 0 | 2.3e-03 | -0.20 | 0.0138 | 1.0e-02 | 1.0 |
+| 8 | 0.01 | stlsq | 3 | 9.5e-03 | 3 | 3.6e-02 | -0.19 | 0.0642 | 9.5e-03 | 1.0 |
+| 8 | 0.01 | constrained | 3 | 2.4e-03 | 0 | 2.2e-14 | -0.20 | 0.0132 | 9.5e-03 | 1.0 |
+| 8 | 0.01 | pysindy | 3 | 9.5e-03 | 3 | 3.6e-02 | -0.19 | 0.0642 | 9.5e-03 | 1.0 |
+| 8 | 0.03 | stlsq | 3 | 5.1e-02 | 27 | 2.2e-01 | -0.14 | 0.158 | 4.2e-02 | 1.0 |
+| 8 | 0.03 | constrained | 3 | 1.6e-02 | 12 | 8.9e-16 | -0.19 | 0.0774 | 1.0e-02 | 1.0 |
+| 8 | 0.03 | pysindy | 3 | 5.1e-02 | 27 | 2.2e-01 | -0.14 | 0.157 | 4.2e-02 | 1.0 |
+| 2 | 0 | stlsq | 1 | 4.2e-02 | 13 | 1.8e-01 | -0.19 | 0.163 | 2.8e-02 | 1.0 |
+| 2 | 0 | constrained | 1 | 1.2e-03 | 0 | 6.7e-16 | -0.19 | 0.0163 | 9.8e-03 | 1.0 |
+| 2 | 0 | pysindy | 1 | 9.6e-03 | 56 | 4.6e-02 | -0.19 | 0.0326 | 1.1e-02 | 1.0 |
+| 2 | 0.01 | stlsq | 3 | 1.6e-01 | 36 | 8.7e-01 | -0.11 | 0.621 | 2.5e-02 | 1.0 |
+| 2 | 0.01 | constrained | 3 | 8.9e-03 | 5 | 7.2e-16 | -0.19 | 0.0334 | 1.1e-02 | 1.0 |
+| 2 | 0.01 | pysindy | 3 | 1.1e-01 | 64 | 6.5e-01 | -0.10 | 0.382 | 1.3e-02 | 1.0 |
+| 2 | 0.03 | stlsq | 3 | 4.6e-01 | 87 | 2.4e+00 | +0.10 | 0.959 | 7.1e-02 | 0.8 |
+| 2 | 0.03 | constrained | 3 | 9.9e-02 | 59 | 8.9e-16 | -0.16 | 0.208 | 4.8e-02 | 1.0 |
+| 2 | 0.03 | pysindy | 3 | 4.1e-01 | 91 | 2.0e+00 | +0.13 | 1.31 | 6.2e-02 | 0.7 |
