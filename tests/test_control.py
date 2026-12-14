@@ -136,3 +136,22 @@ def test_mpc_stabilizes_duffing_saddle_with_bounds():
     assert np.all(np.abs(traj.u) <= 0.5 + 1e-12)
     assert np.linalg.norm(traj.states[-1]) < 1e-3
     assert len(mpc.stats) == len(traj.t)
+
+
+def test_batched_rollout_jacobians_match_steps():
+    from romctl.control.discrete import rollout_jac
+
+    rng = np.random.default_rng(5)
+    model = RK4Discretization(TriadicMHD(**DRIVEN).true_model(), DT, 2)
+    x0, u = rng.uniform(-0.5, 0.5, 6), rng.uniform(-1, 1, (7, 1))
+    xs, Fx, Fu = model.rollout_jac(x0, u)
+    for k in range(len(u)):
+        x_next, Fx_k, Fu_k = model.step_jac(xs[k], u[k])
+        np.testing.assert_allclose(xs[k + 1], x_next, atol=1e-14)
+        np.testing.assert_allclose(Fx[k], Fx_k, atol=1e-12)
+        np.testing.assert_allclose(Fu[k], Fu_k, atol=1e-12)
+    # The generic per-step path (models without rollout_jac) agrees.
+    affine = AffineModel(Fx[0], Fu[0], xs[1], DT)
+    xs_a, Fx_a, _ = rollout_jac(affine, x0, u)
+    np.testing.assert_allclose(xs_a, rollout(affine, x0, u))
+    np.testing.assert_allclose(Fx_a, np.broadcast_to(Fx[0], Fx_a.shape))

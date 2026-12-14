@@ -38,7 +38,7 @@ from typing import Optional
 import numpy as np
 from scipy.optimize import minimize
 
-from romctl.control.discrete import DiscreteModel
+from romctl.control.discrete import DiscreteModel, rollout_jac
 from romctl.control.lqr import dlqr, operating_point
 
 # Returned as the cost of a prediction that overflowed, so the line search backs off.
@@ -123,14 +123,9 @@ class MPCController:
         """J and dJ/d(free inputs) for the flattened free inputs, from state `x0`."""
         n_u = self.model.n_u
         u = free.reshape(self.n_free, n_u)[self._block]  # (N, n_u)
-        xs, Fxs, Fus = [np.asarray(x0, dtype=float)], [], []
         with np.errstate(over="ignore", invalid="ignore"):
-            for k in range(self.N):
-                x_next, Fx, Fu = self.model.step_jac(xs[-1], u[k])
-                xs.append(x_next)
-                Fxs.append(Fx)
-                Fus.append(Fu)
-            e = np.stack(xs[1:]) - self.x_ref  # e[k] is x_{k+1} - x_ref
+            xs, Fxs, Fus = rollout_jac(self.model, x0, u)
+            e = xs[1:] - self.x_ref  # e[k] is x_{k+1} - x_ref
             du = u - np.vstack([self._u_prev, u[:-1]])
             dur = u - self.u_ref
             J = (

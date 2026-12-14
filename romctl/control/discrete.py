@@ -60,35 +60,66 @@ class RK4Discretization:
             x = x + h / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
         return x
 
-    def step_jac(self, x: np.ndarray, u: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        f, jac = self.model.rhs, self.model.jacobians
+    def _stages(self, x: np.ndarray, u: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """One step: the new state, and the RK4 stage points of each substep (n_sub, 4, n_x)."""
+        f = self.model.rhs
         h = self.dt / self.n_sub
-        x = np.asarray(x, dtype=float)
-        eye = np.eye(self.n_x)
-        Fx, Fu = eye, np.zeros((self.n_x, self.n_u))
+        points = []
         for _ in range(self.n_sub):
-            # Stage values and their derivatives with respect to the substep's
-            # starting state (dkx) and the input (dku).
             k1 = f(x, u)
-            A, B = jac(x, u)
-            dk1x, dk1u = A, B
             x2 = x + 0.5 * h * k1
             k2 = f(x2, u)
-            A, B = jac(x2, u)
-            dk2x, dk2u = A @ (eye + 0.5 * h * dk1x), A @ (0.5 * h * dk1u) + B
             x3 = x + 0.5 * h * k2
             k3 = f(x3, u)
-            A, B = jac(x3, u)
-            dk3x, dk3u = A @ (eye + 0.5 * h * dk2x), A @ (0.5 * h * dk2u) + B
             x4 = x + h * k3
             k4 = f(x4, u)
-            A, B = jac(x4, u)
-            dk4x, dk4u = A @ (eye + h * dk3x), A @ (h * dk3u) + B
+            points.append((x, x2, x3, x4))
             x = x + h / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
-            Sx = eye + h / 6 * (dk1x + 2 * dk2x + 2 * dk3x + dk4x)
-            Su = h / 6 * (dk1u + 2 * dk2u + 2 * dk3u + dk4u)
+        return x, np.array(points)
+
+    def _step_jacobians(self, points: np.ndarray, u: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """
+        Step Jacobians from stage points (..., n_sub, 4, n_x) and inputs (..., n_u),
+        shapes (..., n_x, n_x) and (..., n_x, n_u). The model Jacobians at all stage
+        points are evaluated in one batched call, then chained through the RK4
+        stages: dk/dx and dk/du of each stage with respect to the substep's start.
+        """
+        A, B = self.model.jacobians(points, u[..., None, None, :])
+        h = self.dt / self.n_sub
+        eye = np.eye(self.n_x)
+        batch = points.shape[:-3]
+        Fx = np.broadcast_to(eye, batch + (self.n_x, self.n_x))
+        Fu = np.zeros(batch + (self.n_x, self.n_u))
+        for s in range(self.n_sub):
+            A1, A2, A3, A4 = (A[..., s, i, :, :] for i in range(4))
+            B1, B2, B3, B4 = (B[..., s, i, :, :] for i in range(4))
+            dk2x, dk2u = A2 @ (eye + 0.5 * h * A1), A2 @ (0.5 * h * B1) + B2
+            dk3x, dk3u = A3 @ (eye + 0.5 * h * dk2x), A3 @ (0.5 * h * dk2u) + B3
+            dk4x, dk4u = A4 @ (eye + h * dk3x), A4 @ (h * dk3u) + B4
+            Sx = eye + h / 6 * (A1 + 2 * dk2x + 2 * dk3x + dk4x)
+            Su = h / 6 * (B1 + 2 * dk2u + 2 * dk3u + dk4u)
             Fx, Fu = Sx @ Fx, Sx @ Fu + Su
-        return x, Fx, Fu
+        return Fx, Fu
+
+    def step_jac(self, x: np.ndarray, u: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        x = np.asarray(x, dtype=float)
+        u = np.asarray(u, dtype=float)
+        x_next, points = self._stages(x, u)
+        Fx, Fu = self._step_jacobians(points, u)
+        return x_next, Fx, Fu
+
+    def rollout_jac(
+        self, x0: np.ndarray, u: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Batched `rollout_jac` (see the module function): one Jacobian call for all steps."""
+        xs, points = [np.asarray(x0, dtype=float)], []
+        u = np.asarray(u, dtype=float)
+        for uk in u:
+            x, p = self._stages(xs[-1], uk)
+            xs.append(x)
+            points.append(p)
+        Fx, Fu = self._step_jacobians(np.stack(points), u)
+        return np.stack(xs), Fx, Fu
 
 
 class AffineModel:
@@ -115,3 +146,22 @@ def rollout(model: DiscreteModel, x0: np.ndarray, u: np.ndarray) -> np.ndarray:
         for uk in u:
             xs.append(model.step(xs[-1], uk))
     return np.stack(xs)
+
+
+def rollout_jac(
+    model: DiscreteModel, x0: np.ndarray, u: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """
+    States x_0..x_N (N + 1, n_x) under inputs u (N, n_u), with the step Jacobians
+    dx_{k+1}/dx_k (N, n_x, n_x) and dx_{k+1}/du_k (N, n_x, n_u). Uses the model's
+    own batched version when it has one.
+    """
+    if hasattr(model, "rollout_jac"):
+        return model.rollout_jac(x0, u)
+    xs, Fxs, Fus = [np.asarray(x0, dtype=float)], [], []
+    for uk in u:
+        x, Fx, Fu = model.step_jac(xs[-1], uk)
+        xs.append(x)
+        Fxs.append(Fx)
+        Fus.append(Fu)
+    return np.stack(xs), np.stack(Fxs), np.stack(Fus)

@@ -76,11 +76,14 @@ class PolynomialModel:
             )
         if self.n_u < 0 or np.any(self.powers < 0):
             raise ValueError("powers must be non-negative with at least n_x columns")
-        # d theta_f / d z_j = powers[f, j] * prod_l z_l^(powers[f, l] - [l == j]).
+        # theta_f as a product of degree-many factors gathered from (z, 1): row f lists
+        # the variable of each factor, padded with the index of the trailing 1.
         n_z = self.powers.shape[1]
-        eye = np.eye(n_z, dtype=int)
-        self._dfactor = self.powers.T.astype(float)  # (n_z, n_features)
-        self._dpowers = np.maximum(self.powers[None, :, :] - eye[:, None, :], 0)
+        degree = max(int(self.powers.sum(axis=1).max(initial=0)), 1)
+        self._factors = np.full((self.powers.shape[0], degree), n_z)
+        for f, row in enumerate(self.powers):
+            v = np.repeat(np.arange(n_z), row)
+            self._factors[f, : v.size] = v
 
     # ------------------------------------------------------------ evaluation
 
@@ -95,20 +98,53 @@ class PolynomialModel:
     def features(self, x: np.ndarray, u: np.ndarray | None = None) -> np.ndarray:
         """theta(x, u); `x` (..., n_x) and `u` (..., n_u) give (..., n_features)."""
         z = self._z(x, u)
-        return np.prod(z[..., None, :] ** self.powers, axis=-1)
+        z1 = np.concatenate([z, np.ones(z.shape[:-1] + (1,))], axis=-1)
+        g = z1[..., self._factors]  # (..., n_features, degree)
+        theta = g[..., 0]
+        for d in range(1, g.shape[-1]):
+            theta = theta * g[..., d]
+        return theta
 
     def rhs(self, x: np.ndarray, u: np.ndarray | None = None) -> np.ndarray:
         """x' at `x` (..., n_x) and `u` (..., n_u)."""
+        if np.ndim(x) == 1:
+            # Single point, the hot path of a rollout: skip the broadcasting in features().
+            z1 = np.empty(self.n_x + self.n_u + 1)
+            z1[: self.n_x] = x
+            z1[self.n_x : -1] = 0.0 if u is None else u
+            z1[-1] = 1.0
+            g = z1[self._factors]
+            theta = g[:, 0]
+            for d in range(1, g.shape[1]):
+                theta = theta * g[:, d]
+            return self.coefficients @ theta
         return self.features(x, u) @ self.coefficients.T
 
     def jacobians(
         self, x: np.ndarray, u: np.ndarray | None = None
     ) -> tuple[np.ndarray, np.ndarray]:
-        """(d rhs / dx, d rhs / du) at one point, shapes (n_x, n_x) and (n_x, n_u)."""
+        """
+        (d rhs / dx, d rhs / du), shapes (..., n_x, n_x) and (..., n_x, n_u), at
+        points `x` (..., n_x) and `u` (..., n_u). Evaluating many points in one call
+        is much cheaper than one at a time.
+        """
         z = self._z(x, u)
-        dtheta = self._dfactor * np.prod(z**self._dpowers, axis=-1)  # (n_z, n_features)
-        J = self.coefficients @ dtheta.T  # (n_x, n_z)
-        return J[:, : self.n_x], J[:, self.n_x :]
+        n_z = z.shape[-1]
+        z1 = np.concatenate([z, np.ones(z.shape[:-1] + (1,))], axis=-1)
+        g = z1[..., self._factors]  # (..., n_features, degree)
+        # Product rule over the factors: factor d contributes the product of the
+        # others to the derivative with respect to its own variable.
+        n_f, degree = self._factors.shape
+        rows = np.arange(n_f)
+        dtheta = np.zeros(z.shape[:-1] + (n_f, n_z + 1))
+        for d in range(degree):
+            others = np.ones(g.shape[:-1])
+            for e in range(degree):
+                if e != d:
+                    others = others * g[..., e]
+            dtheta[..., rows, self._factors[:, d]] += others
+        J = np.einsum("if,...fj->...ij", self.coefficients, dtheta[..., :n_z])
+        return J[..., : self.n_x], J[..., self.n_x :]
 
     # ---------------------------------------------------------- construction
 
