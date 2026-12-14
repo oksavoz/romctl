@@ -251,3 +251,93 @@ class KuramotoSivashinsky2D(DynamicalSystem):
             f"periodic [0, {self.L:g})^2, solver {self.n_grid}^2 -> observed {self.n_obs}^2, "
             f"dt={self.dt:g}"
         )
+
+
+class HeterogeneousKS2D(KuramotoSivashinsky2D):
+    """
+    2D KS with a spatially varying instability coefficient a(x):
+
+        u_t = -div(a(x) grad u) - lap(lap(u)) - 1/2 |grad u|^2
+
+    a(x) = a_in inside an ellipse with semi-axes (ax, ay) centred in the domain and
+    a_out outside, joined by a tanh profile of width `wall`. A Fourier mode grows locally
+    at rate a k^2 - k^4, so with a_in = 1 (standard KS) and a_out < 0 the dynamics are
+    confined to the ellipse. This breaks the translation and D4 symmetries of the
+    periodic domain: the remaining symmetry group (reflections about the ellipse axes,
+    for ax != ay) is abelian, so it forces no degenerate POD modes. A smaller ellipse
+    also lowers the dimension of the dynamics.
+
+    The mean is still decoupled (only grad u appears on the right-hand side, and the
+    divergence term has zero mean), so it is removed exactly as in the parent class.
+
+    Numerics: a = a_mid + a'(x) with a_mid = (a_in + a_out) / 2. The constant part goes
+    into the exactly integrated linear operator; -div(a' grad u) is treated explicitly
+    with the nonlinear term (|a'| <= |a_in - a_out| / 2, small next to the k^4 damping
+    at the wavenumbers where it could limit the time step).
+    """
+
+    def __init__(
+        self,
+        *args,
+        ax: float = 8.0,
+        ay: float = 5.0,
+        wall: float = 1.0,
+        a_in: float = 1.0,
+        a_out: float = -1.0,
+        **kwargs,
+    ):
+        self.ax, self.ay, self.wall = float(ax), float(ay), float(wall)
+        self.a_in, self.a_out = float(a_in), float(a_out)
+        super().__init__(*args, **kwargs)
+
+    def a_field(self, n: int | None = None) -> np.ndarray:
+        """a(x) on an n x n grid (default: the solver grid), indexed [y, x]."""
+        n = n or self.n_grid
+        x = (np.arange(n) * self.L / n) - self.L / 2  # centred coordinates
+        X, Y = np.meshgrid(x, x, indexing="xy")
+        rho = np.sqrt((X / self.ax) ** 2 + (Y / self.ay) ** 2)
+        inside = 0.5 * (1 - np.tanh((rho - 1) * min(self.ax, self.ay) / self.wall))
+        return self.a_out + (self.a_in - self.a_out) * inside
+
+    def _setup_operators(self):
+        super()._setup_operators()
+        a_mid = 0.5 * (self.a_in + self.a_out)
+        k2 = self.kx**2 + self.ky**2
+        self.lin = a_mid * k2 - k2**2
+        self.a_var = self.a_field() - a_mid
+        # Recompute the ETDRK4 coefficients for the new linear operator.
+        h = self.dt_sim
+        Lh = h * self.lin
+        self.E = np.exp(Lh)
+        self.E2 = np.exp(Lh / 2)
+        M = 32
+        r = np.exp(1j * np.pi * (np.arange(1, M + 1) - 0.5) / M)
+        LR = Lh[..., None] + r
+        self.Q = h * np.real(np.mean((np.exp(LR / 2) - 1) / LR, axis=-1))
+        self.f1 = h * np.real(
+            np.mean((-4 - LR + np.exp(LR) * (4 - 3 * LR + LR**2)) / LR**3, axis=-1)
+        )
+        self.f2 = h * np.real(np.mean((2 + LR + np.exp(LR) * (-2 + LR)) / LR**3, axis=-1))
+        self.f3 = h * np.real(
+            np.mean((-4 - 3 * LR - LR**2 + np.exp(LR) * (4 - LR)) / LR**3, axis=-1)
+        )
+
+    def _nonlinear(self, u_hat: np.ndarray) -> np.ndarray:
+        """-1/2 |grad u|^2 - div(a' grad u), dealiased, mean removed."""
+        n = self.n_grid
+        ux = np.fft.irfft2(1j * self.kx * u_hat, s=(n, n))
+        uy = np.fft.irfft2(1j * self.ky * u_hat, s=(n, n))
+        quad = np.fft.rfft2(-0.5 * (ux**2 + uy**2))
+        div = 1j * self.kx * np.fft.rfft2(self.a_var * ux) + 1j * self.ky * np.fft.rfft2(
+            self.a_var * uy
+        )
+        return (quad - div) * self.dealias
+
+    def __str__(self) -> str:
+        return (
+            "u_t = -div(a grad u) - lap(lap(u)) - 0.5 |grad u|^2  (mean removed)\n"
+            f"a = {self.a_in:g} inside a {2 * self.ax:g} x {2 * self.ay:g} ellipse, "
+            f"{self.a_out:g} outside (wall {self.wall:g}); "
+            f"periodic [0, {self.L:g})^2, solver {self.n_grid}^2 -> observed {self.n_obs}^2, "
+            f"dt={self.dt:g}"
+        )

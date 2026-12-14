@@ -41,10 +41,15 @@ except ImportError:  # run as a script
 
 
 class KSRHS:
-    """Spectral KS right-hand side on an n x n periodic grid, in normalized units."""
+    """
+    Spectral KS right-hand side on an n x n periodic grid, in normalized units:
+    du/dt = f(std * u + mean_field) / std. With `a_field` (the heterogeneous system), the
+    linear part is -div(a grad u) - lap^2 u instead of -lap u - lap^2 u.
+    """
 
-    def __init__(self, L: float, n: int, std: float):
+    def __init__(self, L: float, n: int, std: float, mean_field=0.0, a_field=None):
         self.n, self.m, self.std = n, 3 * n // 2, std
+        self.mean_field, self.a = mean_field, a_field
         k = 2 * np.pi / L * np.fft.fftfreq(n, d=1.0 / n)
         self.ky, self.kx = np.meshgrid(k, k, indexing="ij")
         k2 = self.kx**2 + self.ky**2
@@ -52,29 +57,48 @@ class KSRHS:
         f = np.fft.fftfreq(n, d=1.0 / n).astype(int)
         self.pad_idx = np.ix_(f % self.m, f % self.m)  # n-grid modes inside the m-grid
 
+    @classmethod
+    def for_data(cls, data: D.KSData, n: int) -> KSRHS:
+        a = None
+        if data.meta.get("system", "ks") == "hks":
+            from romctl.systems import HeterogeneousKS2D
+
+            a = HeterogeneousKS2D(**data.meta["solver"]).a_field(n)
+        return cls(data.L, n, data.std, data.mean_field, a)
+
     def _pad(self, U: np.ndarray) -> np.ndarray:
         P = np.zeros((*U.shape[:-2], self.m, self.m), complex)
         P[(...,) + self.pad_idx] = U
         return P
 
+    def linear(self, U: np.ndarray) -> np.ndarray:
+        """Fourier transform of the linear part, applied to a field's transform U."""
+        if self.a is None:
+            return self.lin * U
+        k2 = self.kx**2 + self.ky**2
+        ax = np.fft.fft2(self.a * np.fft.ifft2(1j * self.kx * U).real)
+        ay = np.fft.fft2(self.a * np.fft.ifft2(1j * self.ky * U).real)
+        return -(k2**2) * U - (1j * self.kx * ax + 1j * self.ky * ay)
+
     def __call__(self, u: np.ndarray) -> np.ndarray:
         """(..., n, n) normalized field -> du/dt in normalized units."""
-        U = np.fft.fft2(u)
+        U = np.fft.fft2(self.std * u + self.mean_field)
         s = (self.m / self.n) ** 2
         ux = np.fft.ifft2(self._pad(1j * self.kx * U)).real * s
         uy = np.fft.ifft2(self._pad(1j * self.ky * U)).real * s
         N = np.fft.fft2(ux**2 + uy**2)[(...,) + self.pad_idx] / s
         N[..., 0, 0] = 0  # mean removed, as in the solver
-        rhs = self.lin * U - 0.5 * self.std * N  # u_raw = std * u
-        return np.fft.ifft2(rhs).real
+        rhs = self.linear(U) - 0.5 * N
+        return np.fft.ifft2(rhs).real / self.std
 
 
 class GalerkinRHS:
     def __init__(self, pod: POD, ks: KSRHS):
         self.pod, self.ks = pod, ks
-        # Linear part in latent coordinates: diag(1/scale) U' Lin U diag(scale)
+        # Linear part in latent coordinates (for the RK4 step count only):
+        # diag(1/scale) U' Lin U diag(scale)
         modes = pod.U.T.reshape(pod.rank, *pod.shape)
-        lin_modes = np.fft.ifft2(ks.lin * np.fft.fft2(modes)).real.reshape(pod.rank, -1)
+        lin_modes = np.fft.ifft2(ks.linear(np.fft.fft2(modes))).real.reshape(pod.rank, -1)
         self.linear = (pod.U.T @ lin_modes.T) * pod.scale[None, :] / pod.scale[:, None]
 
     def project(self, dudt: np.ndarray) -> np.ndarray:
@@ -109,12 +133,15 @@ def main():
     p.add_argument("--no-rollout", action="store_true")
     p.add_argument("--cache", type=pathlib.Path, default=None)
     p.add_argument("--tag", default="")
+    p.add_argument("--data", default=None, help="cache name (default: ks_L<L>)")
     args = p.parse_args()
 
-    data = D.load(args.L, args.n_train, args.frame_dt, keep_fine=True, path=args.cache)
+    data = D.load(
+        args.L, args.n_train, args.frame_dt, keep_fine=True, path=args.cache, name=args.data
+    )
     fine = data.fine["train"]
-    basis = PODBasis(fine.reshape(-1, *fine.shape[2:]))
-    ks = KSRHS(args.L, fine.shape[-1], data.std)
+    basis = PODBasis(fine.reshape(-1, *fine.shape[2:]), rank=max(args.ranks))
+    ks = KSRHS.for_data(data, fine.shape[-1])
     sub = fine[: args.n_r2_traj].astype(np.float64)
     dudt_true = ks(sub)  # (n, T, ny, nx)
 
@@ -122,7 +149,7 @@ def main():
     fd_full = np.gradient(sub, data.dt, axis=1, edge_order=2)
     print(f"field-space R2 of f(u) vs finite differences: {r2(dudt_true, fd_full):.4f}")
 
-    tag = f"L{args.L:g}_dt{args.frame_dt:g}_n{data.n_train}" + (f"_{args.tag}" if args.tag else "")
+    tag = f"{data.tag}_dt{args.frame_dt:g}_n{data.n_train}" + (f"_{args.tag}" if args.tag else "")
     for r in args.ranks:
         pod = basis.truncate(r)
         g = GalerkinRHS(pod, ks)

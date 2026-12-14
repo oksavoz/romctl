@@ -21,14 +21,17 @@ HERE = pathlib.Path(__file__).resolve().parent
 RESULTS, FIGURES = HERE / "results", HERE / "figures"
 
 
-def load(L: float, frame_dt: float, include: list[str]) -> list[dict]:
+def load(name: str, frame_dt: float, include: list[str]) -> list[dict]:
     recs = []
     for p in sorted(RESULTS.glob("*.json")):
         if p.name.startswith(("solver_checks", "summary")):
             continue
         r = json.loads(p.read_text())
         d = r.get("data", {})
-        if d.get("L") != L or d.get("frame_dt", frame_dt) != frame_dt:
+        # results from before dataset names existed are all periodic KS
+        if d.get("dataset", f"ks_L{d.get('L', 0):g}") != name:
+            continue
+        if d.get("frame_dt", frame_dt) != frame_dt:
             continue
         tagged = [t for t in ("smoke", "short") if t in r["name"]]
         if any(t not in include for t in tagged):
@@ -117,7 +120,7 @@ def table(recs: list[dict]) -> str:
     return "\n".join(lines)
 
 
-def figure(recs: list[dict], L: float, path: pathlib.Path):
+def figure(recs: list[dict], name: str, path: pathlib.Path):
     import matplotlib
 
     matplotlib.use("Agg")
@@ -154,7 +157,9 @@ def figure(recs: list[dict], L: float, path: pathlib.Path):
         ax.set_title(title, fontsize=10)
         ax.legend(fontsize=7, loc="lower right")
     axes[0].set_ylabel("MSE (normalized), median over test windows")
-    fig.suptitle(f"2D Kuramoto–Sivashinsky, L = {L:g}")
+    titles = {"ks": "2D Kuramoto–Sivashinsky", "hks": "2D KS, instability confined to an ellipse"}
+    system, _, rest = name.partition("_")
+    fig.suptitle(f"{titles.get(system, system)}, {rest}")
     fig.tight_layout()
     path.parent.mkdir(exist_ok=True)
     fig.savefig(path, dpi=150)
@@ -165,13 +170,16 @@ def main():
     p.add_argument("--L", type=float, default=22.0)
     p.add_argument("--frame-dt", type=float, default=1.0)
     p.add_argument("--include", nargs="*", default=[], help="tags to include, e.g. smoke")
+    p.add_argument("--data", default=None, help="cache name (default: ks_L<L>)")
     args = p.parse_args()
 
-    recs = load(args.L, args.frame_dt, args.include)
+    name = args.data or f"ks_L{args.L:g}"
+    tag = f"L{args.L:g}" if args.data is None else args.data
+    recs = load(name, args.frame_dt, args.include)
     md = table(recs)
     print(md)
-    (RESULTS / f"summary_L{args.L:g}.md").write_text(md + "\n")
-    figure(recs, args.L, FIGURES / f"mse_vs_step_L{args.L:g}.png")
+    (RESULTS / f"summary_{tag}.md").write_text(md + "\n")
+    figure(recs, name, FIGURES / f"mse_vs_step_{tag}.png")
 
 
 if __name__ == "__main__":

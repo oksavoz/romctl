@@ -202,10 +202,11 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     p.add_argument("--L", type=float, default=16.0)
     p.add_argument("--frame-dt", type=float, default=1.0)
+    p.add_argument("--data", default=None, help="cache name (default: ks_L<L>)")
     args = p.parse_args()
 
-    data = D.load(args.L, frame_dt=args.frame_dt)
-    tag = f"L{args.L:g}_dt{args.frame_dt:g}"
+    data = D.load(args.L, frame_dt=args.frame_dt, name=args.data)
+    tag = f"{data.tag}_dt{args.frame_dt:g}"
     rec = {"model": "persistence", "n_train": 0, "n_params": 0, "fit_seconds": 0.0}
     evaluate(f"persistence_{tag}", persistence, data, H=1, record=rec)
     rec = {"model": "climatology", "n_train": 0, "n_params": 0, "fit_seconds": 0.0}

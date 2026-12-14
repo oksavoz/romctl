@@ -7,8 +7,8 @@ POD + SINDy arm of the Dynabench comparison, scored with evaluate.py.
 
 For each POD rank r and STLSQ threshold:
   1. POD basis from the stacked, centred training snapshots (all samples at the cache's dt),
-     computed once from the (n_state x n_state) covariance (an SVD of the snapshot matrix,
-     ~400k columns at n_train = 1000, would not fit) and truncated per rank.
+     by romctl.pod.compute_pod (SVD of the snapshot matrix), computed once and truncated
+     per rank.
   2. Latent coordinates scaled to unit variance per mode, so one STLSQ threshold means the
      same thing for every mode.
   3. Quadratic library with bias: it contains the exact Galerkin model of the truncated KS.
@@ -49,6 +49,8 @@ import warnings
 import numpy as np
 import scipy.linalg
 
+from romctl.pod import compute_pod, project_onto_pod, reconstruct_from_pod, select_rank
+
 try:
     from . import data as D
     from . import evaluate as E
@@ -60,30 +62,32 @@ DIVERGE_BOUND = 100.0
 
 
 class PODBasis:
-    """Centred POD of a snapshot set; `truncate(r)` gives a rank-r reduction."""
+    """
+    Centred POD of a snapshot set by romctl.pod.compute_pod; `truncate(r)` gives a rank-r
+    reduction. `rank` / `energy_fraction` (exactly one) set how many modes are kept; the
+    singular values, and so the energy ranks, are always complete.
+    """
 
-    def __init__(self, snapshots: np.ndarray):
-        # snapshots: (M, ny, nx) float32; accumulate the covariance in chunks, in float64
+    def __init__(
+        self, snapshots: np.ndarray, rank: int | None = None, energy_fraction: float | None = None
+    ):
+        # snapshots: (M, ny, nx); pod.py works on the (n_state, M) snapshot matrix
         self.shape = snapshots.shape[1:]
         M = snapshots.shape[0]
-        X = snapshots.reshape(M, -1)
-        self.mean = X.mean(axis=0, dtype=np.float64)
-        n = X.shape[1]
-        C = np.zeros((n, n))
-        for b in range(0, M, 20000):
-            Xc = X[b : b + 20000].astype(np.float64) - self.mean
-            C += Xc.T @ Xc
-        evals, evecs = np.linalg.eigh(C)
-        order = np.argsort(evals)[::-1]
-        self.energy = np.clip(evals[order], 0, None)
-        self.modes = evecs[:, order]
+        X = snapshots.reshape(M, -1).T.astype(np.float64)
+        self.mean = X.mean(axis=1)
+        X -= self.mean[:, None]
+        pod = compute_pod(X, rank=rank, energy_fraction=energy_fraction)
+        self.modes = pod.U
+        self.energy = pod.s**2
         self.n_snapshots = M
 
     def rank_for(self, fraction: float) -> int:
-        cum = np.cumsum(self.energy) / self.energy.sum()
-        return int(np.searchsorted(cum, fraction) + 1)
+        return select_rank(np.sqrt(self.energy), rank=None, energy_fraction=fraction)
 
     def truncate(self, r: int) -> "POD":
+        if r > self.modes.shape[1]:
+            raise ValueError(f"rank {r} > the {self.modes.shape[1]} modes computed")
         return POD(self, r)
 
 
@@ -99,12 +103,14 @@ class POD:
     def encode(self, frames: np.ndarray) -> np.ndarray:
         """(..., ny, nx) -> (..., r)."""
         lead = frames.shape[: -len(self.shape)]
-        X = frames.reshape(*lead, -1).astype(np.float64) - self.mean
-        return (X @ self.U) / self.scale
+        X = frames.reshape(-1, self.U.shape[0]).T
+        A = project_onto_pod(self.U, X, self.mean).T / self.scale
+        return A.reshape(*lead, self.rank)
 
     def decode(self, a: np.ndarray) -> np.ndarray:
         """(..., r) -> (..., ny, nx)."""
-        X = (a * self.scale) @ self.U.T + self.mean
+        A = (a.reshape(-1, self.rank) * self.scale).T
+        X = reconstruct_from_pod(self.U, A, self.mean).T
         return X.reshape(*a.shape[:-1], *self.shape)
 
 
@@ -385,22 +391,29 @@ def main():
     p.add_argument("--int-dt", type=float, default=0.05, help="RK4 step (continuous time)")
     p.add_argument("--max-samples", type=int, default=200_000)
     p.add_argument("--tag", default="")
+    p.add_argument("--data", default=None, help="cache name (default: ks_L<L>)")
     p.add_argument("--selftest", action="store_true", help="check stlsq against pysindy")
     args = p.parse_args()
     if args.selftest:
         return selftest()
 
-    data = D.load(args.L, n_train=args.n_train, frame_dt=args.frame_dt, keep_fine=True)
+    data = D.load(
+        args.L, n_train=args.n_train, frame_dt=args.frame_dt, keep_fine=True, name=args.data
+    )
     fine = data.fine["train"]  # (n, T, ny, nx) at the cache dt
     t0 = time.perf_counter()
-    basis = PODBasis(fine.reshape(-1, *fine.shape[2:]))
+    snapshots = fine.reshape(-1, *fine.shape[2:])
+    if args.ranks:
+        basis = PODBasis(snapshots, rank=max(args.ranks))
+    else:  # default ranks: 90 and 99% energy
+        basis = PODBasis(snapshots, energy_fraction=0.99)
     pod_seconds = time.perf_counter() - t0
     energy_ranks = {f: basis.rank_for(f) for f in (0.9, 0.99, 0.999)}
     print(f"POD ({pod_seconds:.1f}s): ranks for 90/99/99.9% energy: {energy_ranks}")
     ranks = args.ranks or [energy_ranks[0.9], energy_ranks[0.99]]
 
     kind = "sindy-disc" if args.discrete else "sindy-cont"
-    tag = f"L{args.L:g}_dt{args.frame_dt:g}_n{data.n_train}" + (f"_{args.tag}" if args.tag else "")
+    tag = f"{data.tag}_dt{args.frame_dt:g}_n{data.n_train}" + (f"_{args.tag}" if args.tag else "")
     for r in ranks:
         pod = basis.truncate(r)
         src = data.train if args.discrete else fine

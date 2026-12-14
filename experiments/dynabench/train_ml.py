@@ -189,6 +189,7 @@ def main():
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--no-tf32", action="store_true", help="strict fp32 convolutions")
     p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    p.add_argument("--data", default=None, help="cache name (default: ks_L<L>)")
     p.add_argument("--tag", default="", help="suffix for the result name")
     p.add_argument("--smoke", action="store_true", help="tiny end-to-end run")
     args = p.parse_args()
@@ -208,7 +209,7 @@ def main():
         if free is not None and free < 4:
             print(f"WARNING: only {free:.1f} GB free on the GPU (llama-server running?)")
 
-    data = D.load(args.L, n_train=args.n_train, frame_dt=args.frame_dt)
+    data = D.load(args.L, n_train=args.n_train, frame_dt=args.frame_dt, name=args.data)
     train = torch.from_numpy(data.train).to(device)
     val = torch.from_numpy(data.val).to(device)
     print(f"data: {data.info()}")
@@ -225,9 +226,8 @@ def main():
     )
     gen = torch.Generator(device=device).manual_seed(args.seed)
 
-    name = (
-        f"{args.model}_L{args.L:g}_dt{args.frame_dt:g}_H{args.H}_n{data.n_train}_s{args.seed}"
-        + (f"_{args.tag}" if args.tag else "")
+    name = f"{args.model}_{data.tag}_dt{args.frame_dt:g}_H{args.H}_n{data.n_train}_s{args.seed}" + (
+        f"_{args.tag}" if args.tag else ""
     )
     history, best, best_state, bad = [], np.inf, None, 0
     train_seconds = 0.0

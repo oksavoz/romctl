@@ -1,7 +1,8 @@
 # Dynabench comparison: POD + SINDy vs grid networks on 2D Kuramoto–Sivashinsky
 
-Hardcoded scripts, KS only, not wired into Hydra or `romctl/pipeline.py`. They reuse
-`romctl.systems.KuramotoSivashinsky2D`. Plan and background: `obsidian/notes/Dynabench Comparison.md`
+Hardcoded scripts, not wired into Hydra or `romctl/pipeline.py`. Two systems: periodic KS
+(`romctl.systems.KuramotoSivashinsky2D`, the Dynabench analogue) and KS with the instability confined
+to an ellipse (`HeterogeneousKS2D`, see the last findings section). They reuse `romctl.pod`. Plan and background: `obsidian/notes/Dynabench Comparison.md`
 (local vault). This file records what was actually implemented and where it departs from that plan.
 
 ## Running (on the training machine, from the repo root)
@@ -13,8 +14,15 @@ uv run python experiments/dynabench/evaluate.py --L 22              # persistenc
 uv run python experiments/dynabench/train_ml.py --model cnn --H 8   # or resnet, --H 1, --n-train N
 uv run python experiments/dynabench/galerkin.py --n-train 1000      # POD-Galerkin diagnostic
 uv run python experiments/dynabench/run_sindy.py --n-train 100      # [--discrete] [--ranks ...]
+uv run python experiments/dynabench/pod_sampling.py --L 22          # POD modes vs training sample
 uv run python experiments/dynabench/compare.py --L 22               # table + MSE-vs-step figure
 bash experiments/dynabench/queue_l22.sh 2>&1 | tee logs/queue_l22.log   # first full pass
+
+# Symmetry-broken KS: every script takes --data <cache name>; this system uses frame spacing 4
+uv run python experiments/dynabench/generate.py --system hks --L 22 --ax 10 --ay 5 --t-end 500 \
+    --n-train 1000 --n-val 50 --n-test 100      # ~85 min on 6 cores, 3.8 GB -> cache/hks_L22_10x5.npz
+uv run python experiments/dynabench/run_sindy.py --data hks_L22_10x5 --frame-dt 4 --n-train 100 \
+    --ranks 4 9 16                               # likewise evaluate, galerkin, pod_sampling, compare
 ```
 
 Every model is a forecast function scored by `evaluate.py` on the same test windows. Each run writes
@@ -28,19 +36,14 @@ Every model is a forecast function scored by `evaluate.py` on the same test wind
 |---|---|
 | `check_solver.py` | Linear growth, time-step convergence, mean removal, chaos/settling, leading Lyapunov exponent (2D, and 1D at L = 22) |
 | `survey_attractors.py` | Settling statistics over 32 trajectories per L |
-| `generate.py` | joblib-parallel trajectories, train / val / test from separate seed streams, float32 `.npz` |
-| `data.py` | Load, normalize, frames, fixed test windows |
+| `generate.py` | `--system ks` (periodic) or `hks` (instability confined to an ellipse); joblib-parallel trajectories, train / val / test from separate seed streams, float32 `.npz` |
+| `data.py` | Load by cache name, normalize, frames, fixed test windows |
 | `evaluate.py` | Closed-loop rollout MSE, summaries (median / IQR / mean, divergence, VPT), baselines, results I/O |
 | `train_ml.py` | CNN / ResNet (`dynabench.model`), one-step MSE training, early stopping |
-| `run_sindy.py` | POD + quadratic SINDy (continuous or discrete), Gram-matrix STLSQ, threshold picked on validation |
+| `run_sindy.py` | POD (`romctl.pod`) + quadratic SINDy (continuous or discrete), Gram-matrix STLSQ, threshold picked on validation |
 | `galerkin.py` | Intrusive POD-Galerkin model at the same ranks: the best a quadratic model in r POD modes can do |
+| `pod_sampling.py` | POD of two disjoint sets of training trajectories: do they give the same modes, or only the same subspace? |
 | `compare.py` | Summary table and MSE-vs-step figure |
-| `bases.py` | Energy-ranked real Fourier basis (the POD basis translation invariance predicts); selection-rule support (`triad_mask`); exact quadratic coefficients by polarization |
-| `sparsity.py` | Diagnostic: is the Galerkin / least-squares model sparse in POD vs Fourier coordinates? |
-| `sindy_opt.py` | Gram-matrix SR3 (L0/L1), relative-threshold STLSQ, bagging (E-SINDy), masked and energy-preserving fits, `BlockGram` for high ranks; `python sindy_opt.py` checks SR3 against pysindy |
-| `run_sparse.py` | Optimizer x basis x rank scans scored on validation VPT; `--test` scores the selected fits |
-| `run_trapping.py` | pysindy TrappingSR3 at low rank, energy-preserving constrained fits, long rollouts |
-| `sparse_report.py` | Pareto figure, coefficient-vs-Galerkin figure, `results/sparse_summary_L22.md` |
 
 ## Protocol as implemented
 
@@ -57,8 +60,8 @@ Every model is a forecast function scored by `evaluate.py` on the same test wind
   were chosen: dynabench's default sizes (1 hidden layer / 1 residual block, 64 channels, 3×3, circular
   padding), Adam 1e-3, batch 64, LR halved on plateau, early stopping on validation one-step MSE, checked
   every 1000 steps. All are recorded in the results.
-- **SINDy.** POD from all training samples, coordinates scaled to unit variance, quadratic library with
-  bias, STLSQ (threshold picked by the validation step-16 median). Continuous time fits finite-difference
+- **SINDy.** POD (`romctl.pod.compute_pod`) from all training samples, coordinates scaled to unit
+  variance, quadratic library with bias, STLSQ (threshold picked by the validation mean VPT, see 9). Continuous time fits finite-difference
   derivatives at dt = 0.5; discrete time fits the frame-to-frame map. Rollouts use RK4 in latent space,
   with divergence marked at |a| > 100.
 
@@ -126,76 +129,134 @@ Every model is a forecast function scored by `evaluate.py` on the same test wind
    since the POD floor alone is 0.098 / 0.0096 per frame. Discrete-time SINDy is
    worse than continuous at every rank (it diverges at r ≥ 68). The threshold was first chosen by
    the validation step-16 median, which picked models with no terms (= persistence); it is now the
-   validation mean VPT.
+   validation mean VPT. Why the models are dense: see the next section.
 10. **Environment.** Python pinned to 3.12 (Hydra 1.3.2 fails on 3.14). pysindy 2.1 moved discrete time to
    `ps.DiscreteSINDy`. pysindy's STLSQ was too slow at these library sizes, hence the Gram-matrix
-   implementation (agrees to 1e-9; `run_sindy.py --selftest`).
+   implementation (agrees to 1e-9; `run_sindy.py --selftest`). POD now goes through
+   `romctl.pod.compute_pod` (SVD) instead of a covariance eigendecomposition: rerunning r = 34,
+   n_train = 100 reproduced the committed scan and test MSE (to 6e-8, float32), and `galerkin.py`
+   reproduced its n_train = 1000 R² values. The SVD of all 401k snapshots at n_train = 1000 peaks at
+   16 GB.
 
-## Sparsity study (2026-12-13)
+## Why the POD + SINDy models are dense (2026-12-13)
 
-Follow-up to finding 9: why is the best POD + SINDy model dense, and does any optimizer fix it?
-All runs at n_train = 100, continuous time, validation mean VPT for selection.
+Finding 9 is a property of the POD coordinates, not of STLSQ. `pod_sampling.py`
+(`results/pod_sampling_L22.json`) builds POD from two disjoint sets of k training trajectories
+and compares the bases:
 
-1. **POD modes are Fourier modes rotated within symmetry shells.** For statistically homogeneous
-   data on a periodic square, POD = Fourier in the infinite-data limit, with each D4 orbit of
-   wavevectors ({(±m, ±n), (±n, ±m)}, 4 or 8 real modes) degenerate. The computed POD modes put a
-   median 97% of their power in one orbit but only 51% in one ±k pair: `eigh` returns an arbitrary
-   rotation inside each orbit. That rotation turns the triad-sparse quadratic term dense.
-2. **In a Fourier basis the model is sparse; in POD it is not** (`sparsity.py`,
-   `results/sparsity_L22_n100.json`). Translation + inversion symmetry allows a_i a_j in da_l/dt
-   only if k_l = ±k_i ± k_j and the parities match (`bases.triad_mask`). The least-squares-optimal
-   quadratic model on symmetric data obeys the same rule, closure included.
+| k per set | mode overlap \|⟨u_i, v_i⟩\|, median, r = 34 / 68 / 110 | subspace angle, median, r = 34 / 68 / 110 | λ_{i+1} / λ_i, median, r = 110 |
+|---|---|---|---|
+| 20 | 0.12 / 0.20 / 0.21 | 4.1° / 1.8° / 0.9° | 0.962 |
+| 100 | 0.23 / 0.24 / 0.24 | 1.8° / 0.7° / 0.4° | 0.981 |
+| 500 | 0.38 / 0.29 / 0.31 | 0.8° / 0.3° / 0.2° | 0.991 |
 
-   | rank | exact Galerkin nonzeros, POD | same, Fourier | symmetry support | dense LS fit: mass inside support (Fourier) |
-   |---|---|---|---|---|
-   | 36 | 25,308 of 25,308 | 648 | 736 (2.9%) | 93% |
-   | 68 | 164,219 of 164,220 | 2,498 | 2,682 (1.6%) | 98.6% |
-   | 108 | 647,422 of 647,460 | 6,392 | 6,744 (1.0%) | 99.4% |
+The two bases span the same subspace, but their individual modes are largely unrelated, and more
+data does not fix that. The KS data are statistically invariant under translations and reflections
+of the periodic square, so POD tends to Fourier modes, and the modes of one wavevector orbit
+({(±m, ±n), (±n, ±m)}, 4 or 8 real modes) have equal energy: the energy ratios above approach 1 as
+k grows. Inside such a group, which orthonormal basis POD returns is set by sampling noise. Any model
+fitted in POD coordinates, the exact Galerkin model included, carries that arbitrary rotation,
+which spreads each interaction over every coordinate of the groups involved, so thresholding removes
+dynamics rather than noise. This holds for any statistically homogeneous field on a periodic domain
+(every Dynabench system), not only KS. (The maximum subspace angle is large, 58–77°, at r = 34 and
+110 because those ranks cut through a group; r = 68 falls in a gap: max 2.9° at k = 500.)
 
-   Fourier and POD at the same rank keep the same energy (0.920 / 0.990 / 0.9987) and give the
-   same dense fit (R² and val VPT within noise).
-3. **Restricting the library to the symmetry support beats the dense fit** (val, n = 100):
-   r = 36: VPT 2.81 vs 2.62, diverged 2 vs 17; r = 68: 3.86 vs 3.56; r = 108: **7.16 vs 6.34**,
-   step-1 2.1e-3 vs 3.2e-3, with 6,744 instead of 647,460 terms. The r = 108 sparse model at
-   n = 100 matches the dense POD model at n = 1000 (val 7.25).
-4. **In the Fourier basis every optimizer finds this sparse model on its own** (`run_sparse.py`,
-   `figures/sparse_pareto_L22.png`). STLSQ (absolute or relative threshold), SR3-L0, SR3-L1 and
-   E-SINDy (SR3-L0 bagged over 10 trajectory groups, 20 bags) all reach a plateau whose support
-   is the symmetry support: e.g. r = 108 STLSQ 0.01: 6,007 terms (77 outside the support), val VPT
-   7.20, 0 diverged; SR3-L0 0.03: 5,821 terms (1 outside), 7.18; E-SINDy 0.03: 5,780 (0 outside),
-   7.13. Below the support size, skill drops fast (r = 108: 2,500 terms → VPT 4). In POD
-   coordinates the same thresholds gave strictly worse models (finding 9). **The optimizer was
-   not the problem; the coordinates were.**
-5. **Sparsity also helps stability at r = 68**, the rank where every model diverges often.
-   Test set (2300 windows): dense 1563 diverged (VPT mean 3.64); symmetry support 1432 (3.92);
-   SR3-L1 0.03 (1,784 terms, all inside the support) **44** diverged, VPT mean 4.28, step-16
-   median 2.65. At r = 36 all sparse fits have test VPT mean 2.70–2.78 and 0–4 diverged vs dense
-   2.63 / 20. No r = 108 test evaluation exists (run stopped, see "Not done").
-6. **The fitted sparse model is interpretable against the true equation**
-   (`figures/sparse_coefs_L22.png`, r = 68): the fitted quadratic coefficients sit on the exact
-   Galerkin ones (relative error 15%), while the fitted linear (diagonal) coefficients are
-   shifted toward damping (relative error 44%). The closure of the truncated modes shows up as
-   extra linear damping, not as new terms.
-7. **TrappingSR3's premise fails for 2D KS.** It needs an energy-preserving quadratic term in
-   coordinates where |b|² is the energy. The u-form nonlinearity is not (d/dt ½∫u² contains
-   −½∫u|∇u|²); the totally symmetric part of the exact Galerkin Q is 71–82% of its norm at
-   ranks 8–68. (Global boundedness of 2D KS is itself an open problem.) Imposing the
-   energy-preserving constraints that TrappingSR3's global method uses (`sindy_opt.energy_preserving_fit`,
-   sparse KKT; matches pysindy TrappingSR3(global) to 1e-15 in R² at r = 8) on the r = 36
-   symmetry support: R² 0.53 → 0.32, val VPT 2.81 → 2.15. pysindy's TrappingSR3 itself only runs
-   at low rank (its P tensors are r⁴ × n_features; at r = 16, three 30-iteration fits did not finish in ~2 h while sharing the CPU); at r = 8 no model has
-   any skill (R² ≈ 0.03) and the final PW still had a positive eigenvalue (no trapping region).
-8. **Long rollouts (200 frames from the 50 val initial states, r = 36):** dense 19/50 diverge,
-   symmetry support 5/50, energy-preserving 1/50; the bounded ones do not reproduce the
-   attractor's energy (symmetry support: mean |b|² 32 vs true 936, decays; energy-preserving:
-   8,556, too large).
+A study of the same fits in an energy-ranked Fourier basis, which removes the rotation, found
+sparse models there (~1–3% of the library) with the same or better validation skill. It was removed
+from the branch; see commits `a6eb02a`..`1f5d23b`.
 
-Not done (stopped at the user's request): POD-basis scans with SR3 / relative STLSQ / E-SINDy
-(`queue_sparse_b.sh`), r = 108 masked fits and all r = 108 test evaluations (the r = 108 scan
-rows were recovered from the log into `results/sparse_fourier_r108_L22_dt1_n100.json`, marked
-`partial`), TrappingSR3 at r = 16 and energy-preserving fits at r ≥ 68, the higher-rank
-(r = 148/196/252, `--block`) and n_train = 1000 runs (`queue_sparse2.sh`). The Pareto figure has
-no POD curves for that reason.
+## A system where POD + SINDy should work: KS confined to an ellipse (2026-12-13)
+
+The section above says the trouble is the symmetry of the periodic domain, not KS. To test that
+directly, `HeterogeneousKS2D` (`romctl/systems/kuramoto_sivashinsky.py`) keeps everything else
+fixed (L = 22, 64² solve observed on 32², ETDRK4, mean removed, dt = 0.5) and makes the
+anti-diffusion coefficient vary in space:
+
+    u_t = -div(a(x) grad u) - lap² u - ½ |grad u|²,   a = 1 inside a 20 × 10 ellipse, -1 outside
+
+(tanh wall of width 1, ellipse centred). Inside it is standard KS; outside every mode decays. This
+breaks translation and the square's D4 symmetry; what is left (reflections about the ellipse axes)
+is abelian, so it forces no degenerate POD modes. The mean is still exactly decoupled. Checks: with
+a ≡ 1 the solver reproduces `KuramotoSivashinsky2D` bit for bit; ETDRK4 error falls ~12× per halving
+of dt_sim.
+
+**Choice of ellipse** (12 trajectories each, t ∈ [100, 400], scratch survey not kept):
+
+| semi-axes | behaviour | λ₁ | POD ranks 90 / 99 / 99.9% |
+|---|---|---|---|
+| 8 × 5 | settles to a steady state | – | – |
+| 9 × 6 | periodic | ≈ 0 | 4 / 10 / 19 |
+| 10 × 5 | **chaotic** | 0.035 | **4 / 9 / 16** |
+| 10 × 6 | periodic | ≈ 0 | – |
+| 10 × 7 | chaotic | 0.05–0.1 | 11 / 29 / 52 |
+| 10 × 8 | chaotic, near-circular: near-degenerate modes again | – | 14 / 34 / 59 |
+
+10 × 5 is the low-dimensional chaotic case. Its Lyapunov time (~28) is 5× KS's, so at Δt = 1 the
+16-frame test horizon would be 0.6 Lyapunov times and every model would look good. **This system
+uses frame spacing Δt = 4** (16 frames ≈ 2.3 Lyapunov times, vs 2.8 for KS at Δt = 1), and t ∈
+[100, 500] so each test trajectory still gives 10 windows (1000 in all). Data: 1000 / 50 / 100
+trajectories, same seed streams as KS.
+
+**Normalization.** The u-form nonlinearity leaves a large static pattern (std 4.9 vs 2.2 for the
+fluctuations), so `data.py` subtracts the per-pixel mean of the full training split before scaling
+(periodic KS is unchanged). VPT below is in time units (for KS at Δt = 1, time units = frames).
+
+**Results** (`results/*hks_L22_10x5*`, test set, n_train = 100 unless noted):
+
+| | r = 4 | r = 9 | r = 16 |
+|---|---|---|---|
+| energy | 91.8% | 99.1% | 99.87% |
+| POD mode overlap, two disjoint sets of 100 (KS: 0.24) | 1.00 | 1.00 | 1.00 |
+| POD mode overlap, two disjoint sets of 20 (KS: 0.12–0.21) | 0.99 | 0.99 | 0.97 |
+| Galerkin R² / rollout | 0.38 / all diverge | 0.79 / all diverge | 0.69 / 78% diverge |
+| SINDy (continuous) VPT median, n = 100 | 12 | 36 | 40 |
+| SINDy VPT median, n = 20 | 12 | 36 | 40 |
+| SINDy step-1 MSE median | 0.10 | 0.0085 | 0.0013 |
+| SINDy diverged windows (of 1000), n = 100 / 20 | 63 / 82 | 4 / 9 | 85 / 0 |
+| selected threshold → active terms (library size), n = 100 | 0.003 → 43 (60) | 0 → 495 (495) | 0.003 → 1316 (2448) |
+
+Baselines: persistence VPT 0 (step-1 MSE 0.77 at Δt = 4), predict-mean VPT 0. Discrete-time SINDy
+diverges at r ≥ 9.
+
+What this shows:
+
+1. **The basis problem is gone.** POD modes are reproducible to overlap 0.97–1.00 from 20
+   trajectories, against 0.12–0.24 for periodic KS at any sample size. That confirms the diagnosis
+   in the previous section.
+2. **POD + SINDy works in the useful sense.** Nine modes and 495 coefficients forecast ~1.3
+   Lyapunov times, it needs only 20 trajectories (n = 20 matches n = 100), and it fits in under a
+   second. Galerkin at the same ranks is unstable (R² ≤ 0.79), so the regression is learning the
+   closure for the truncated modes, not just recovering Galerkin coefficients.
+3. **It is still not sparse.** Validation skill again falls once the threshold removes more than
+   ~half the library (r = 9: 0.01 → 215 terms, VPT 30 vs 35; 0.03 → 114 terms, 257 of 500
+   diverged). With reproducible modes this is no longer sampling noise: a quadratic Galerkin model in
+   POD coordinates is generically dense, ⟨φᵢ, N(φⱼ, φₖ)⟩ is rarely exactly zero, and the closure term
+   is dense too. With r ≈ 10 a dense model is small anyway. The claim to make for POD + SINDy is "low
+   dimension, small and data-efficient model", not "sparse".
+4. Some rollouts still diverge (up to 8.5% of windows), so the mean step-16 MSE is infinite in
+   most runs; medians are the meaningful summary.
+
+## Plan for the networks on the confined system (not run: golem's GPU is busy)
+
+1. **Data on golem.** Copy `cache/hks_L22_10x5.npz` (3.8 GB) rather than regenerate (~1 h on 4
+   cores; the seed streams make either identical). Check free disk first: golem had ~8 GB.
+2. **Same runs as KS**, at `--data hks_L22_10x5 --frame-dt 4`: CNN and ResNet, H = 8 and 1,
+   n_train = 1000, plain one-step training and the stabilized variant that KS needed (input noise
+   σ = 0.03, zero-mean output). The zero-mean projection is still valid: the solver removes the
+   spatial mean and the subtracted mean field has zero spatial mean.
+3. **Give the networks the geometry.** A CNN with circular padding is translation-equivariant, but
+   the dynamics now depend on position through a(x). After the static pattern is subtracted, the
+   network can only infer where the ellipse is from where the field happens to be active. POD gets
+   the geometry for free through its modes. Add a `--static-channel a` option to `train_ml.py` that
+   appends a(x) (from the cache metadata) as a constant input channel, and run both: protocol-faithful
+   (no channel) and geometry-aware. The geometry-aware run is the fair comparison.
+4. **Data efficiency.** Also train at n_train = 20 and 100, matching the SINDy runs. SINDy at n = 20
+   is as good as at n = 100; whether the networks are is the interesting question here.
+5. **Fewer training pairs.** At Δt = 4 a trajectory gives 101 frames instead of 201. If the networks
+   are data-starved, sample windows at every one of the 8 sub-frame offsets of the 0.5-spaced
+   samples (8× more pairs, same physics); record which was used.
+6. **SINDy at n_train = 1000** for completeness, on golem (the POD of 800k snapshots needs ~13 GB).
+7. `compare.py --data hks_L22_10x5 --frame-dt 4` for the table and figure, next to the KS table.
 
 ## Departures from the vault note
 
@@ -203,6 +264,7 @@ no POD curves for that reason.
 - The validation set is its own seed stream rather than 10% of the training trajectories, so the training
   set at every n_train is an exact prefix and every data budget shares the same validation data.
 - Normalization uses the std of the full training split, so MSE units are the same at every n_train.
-- No Lyapunov-based choice of frame spacing: at L = 22, Δt = 1 already gives a meaningful horizon.
+- No Lyapunov-based choice of frame spacing for periodic KS: at L = 22, Δt = 1 already gives a
+  meaningful horizon. The confined system does use one (Δt = 4).
 - Networks are also trained with input noise and a zero-mean output (see 7); Dynabench uses neither.
 - NeuralPDE is not included (by request); the FNO is not included yet.
