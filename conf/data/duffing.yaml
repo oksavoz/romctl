@@ -4,8 +4,11 @@ _target_: romctl.systems.DuffingSystem
 delta: 0.2                # damping
 alpha: -1.0               # linear stiffness (negative -> double well)
 beta: 1.0                 # cubic stiffness
-gamma: 0.3                # forcing amplitude (0 -> unforced)
-omega: 1.2                # forcing frequency
+gamma: 0.3                # forcing amplitude = gain on the input u (0 -> unforced)
+omega: 1.2                # frequency of the default input u = cos(omega t)
+excitation: null          # replaces cos(omega t), e.g. {kind: steps, amplitude: 1.0, hold: 1.0}
+                          # (romctl/systems/inputs.py); drawn per trajectory
+input_seed: 0             # excitation draw for a single trajectory
 x0: [-3.0, 2.0]           # state [x, v] at t0
 x0_range: [[-2.0, 2.0], [-2.0, 2.0]]  # box for random initial states (multiple trajectories)
 t0: 0.0                   # start time of data generation

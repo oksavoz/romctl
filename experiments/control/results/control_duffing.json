@@ -1,0 +1,1190 @@
+{
+ "system": "duffing",
+ "x_ref": [
+  0.0,
+  0.0
+ ],
+ "starts": {
+  "small": [
+   0.034558419206478605,
+   0.08216181435011584
+  ],
+  "large": [
+   0.9999999972009936,
+   -2.999093933710158e-09
+  ]
+ },
+ "dt_control": 0.1,
+ "horizon": 40,
+ "Q": [
+  [
+   1.0,
+   0.0
+  ],
+  [
+   0.0,
+   1.0
+  ]
+ ],
+ "R": [
+  [
+   0.1
+  ]
+ ],
+ "open_loop_eigs_true": [
+  1.0947201427070592,
+  0.8953874519062744
+ ],
+ "tasks": {
+  "small": {
+   "u_max": 0.5,
+   "t_end": 15.0,
+   "runs": {
+    "lqr_true": {
+     "settled": true,
+     "settle_time": 2.5,
+     "final_error": 3.8083246427389495e-08,
+     "cost": 0.0074406774821439425,
+     "max_abs_u": 0.41658555308426737,
+     "u_ref": [
+      0.0
+     ],
+     "operating_point_residual": 0.0,
+     "rho_model": 0.9050179455568669,
+     "rho_true": 0.9050179455568669,
+     "wall_s": 0.07351900800131261
+    },
+    "lqr_sindy": {
+     "settled": true,
+     "settle_time": 2.5,
+     "final_error": 3.828329699381166e-08,
+     "cost": 0.007440733176175786,
+     "max_abs_u": 0.41778871601631884,
+     "u_ref": [
+      0.0
+     ],
+     "operating_point_residual": 0.0,
+     "rho_model": 0.9050202302026846,
+     "rho_true": 0.9050780386685326,
+     "wall_s": 0.11071722300403053
+    },
+    "lqr_dmdc": {
+     "settled": false,
+     "settle_time": null,
+     "final_error": 0.1679723038127911,
+     "cost": 0.28808350635987895,
+     "max_abs_u": 0.4683642345123721,
+     "u_ref": [
+      -0.14419835562472985
+     ],
+     "operating_point_residual": 1.9168557214955227e-07,
+     "rho_model": 0.8563021440709762,
+     "rho_true": 0.9739012766191755,
+     "wall_s": 0.13156068500393303
+    },
+    "lqr_dmdc_local": {
+     "settled": true,
+     "settle_time": 2.5,
+     "final_error": 1.9263166580256192e-07,
+     "cost": 0.007440676636064368,
+     "max_abs_u": 0.41634725782182136,
+     "u_ref": [
+      4.4098598207564715e-07
+     ],
+     "operating_point_residual": 1.032311511613657e-09,
+     "rho_model": 0.9050195034783215,
+     "rho_true": 0.9050833964929647,
+     "wall_s": 0.10084485900006257
+    },
+    "mpc_true": {
+     "settled": true,
+     "settle_time": 2.5,
+     "final_error": 7.465239871469359e-05,
+     "cost": 0.0074407408176709825,
+     "max_abs_u": 0.4161070285819038,
+     "u_ref": [
+      0.0
+     ],
+     "operating_point_residual": 0.0,
+     "rho_model": 0.9050179455568669,
+     "rho_true": 0.9050179455568669,
+     "wall_s": 7.787671817000955,
+     "mpc_mean_solve_s": 0.05016967413928869,
+     "mpc_max_solve_s": 1.0337578289982048,
+     "mpc_mean_iter": 1.3311258278145695,
+     "mpc_failures": 0
+    },
+    "mpc_sindy": {
+     "settled": true,
+     "settle_time": 2.5,
+     "final_error": 3.7151100570615065e-05,
+     "cost": 0.007440763346553789,
+     "max_abs_u": 0.41760082018196093,
+     "u_ref": [
+      0.0
+     ],
+     "operating_point_residual": 0.0,
+     "rho_model": 0.9050202302026846,
+     "rho_true": 0.9050780386685326,
+     "wall_s": 9.249606819001201,
+     "mpc_mean_solve_s": 0.06006230878760685,
+     "mpc_max_solve_s": 1.1735589999952936,
+     "mpc_mean_iter": 1.7019867549668874,
+     "mpc_failures": 0
+    },
+    "mpc_dmdc": {
+     "settled": false,
+     "settle_time": null,
+     "final_error": 0.1679815205842839,
+     "cost": 0.2881237442448984,
+     "max_abs_u": 0.4683784773190364,
+     "u_ref": [
+      -0.14419835562472985
+     ],
+     "operating_point_residual": 1.9168557214955227e-07,
+     "rho_model": 0.8563021440709762,
+     "rho_true": 0.9739012766191755,
+     "wall_s": 5.891547757004446,
+     "mpc_mean_solve_s": 0.03760743802611867,
+     "mpc_max_solve_s": 0.0837992319939076,
+     "mpc_mean_iter": 11.735099337748345,
+     "mpc_failures": 0
+    },
+    "mpc_dmdc_local": {
+     "settled": true,
+     "settle_time": 2.5,
+     "final_error": 9.427411312684471e-06,
+     "cost": 0.007440681790400011,
+     "max_abs_u": 0.4163234483834005,
+     "u_ref": [
+      4.4098598207564715e-07
+     ],
+     "operating_point_residual": 1.032311511613657e-09,
+     "rho_model": 0.9050195034783215,
+     "rho_true": 0.9050833964929647,
+     "wall_s": 2.1203115019961842,
+     "mpc_mean_solve_s": 0.01253662036407264,
+     "mpc_max_solve_s": 0.040545192001445685,
+     "mpc_mean_iter": 1.304635761589404,
+     "mpc_failures": 0
+    },
+    "none": {
+     "settled": false,
+     "settle_time": null,
+     "final_error": 0.9588054330642164,
+     "cost": 13.506169582961697,
+     "max_abs_u": 0.0,
+     "wall_s": 0.1645933830004651
+    }
+   }
+  },
+  "large": {
+   "u_max": 0.25,
+   "t_end": 40.0,
+   "runs": {
+    "lqr_true": {
+     "settled": false,
+     "settle_time": null,
+     "final_error": 0.834804986955573,
+     "cost": 28.28397630500287,
+     "max_abs_u": 0.25,
+     "u_ref": [
+      0.0
+     ],
+     "operating_point_residual": 0.0,
+     "rho_model": 0.9050179455568669,
+     "rho_true": 0.9050179455568669,
+     "wall_s": 0.4424553659991943
+    },
+    "lqr_sindy": {
+     "settled": false,
+     "settle_time": null,
+     "final_error": 0.834804986955573,
+     "cost": 28.28397630500287,
+     "max_abs_u": 0.25,
+     "u_ref": [
+      0.0
+     ],
+     "operating_point_residual": 0.0,
+     "rho_model": 0.9050202302026846,
+     "rho_true": 0.9050780386685326,
+     "wall_s": 0.4883690490023582
+    },
+    "lqr_dmdc": {
+     "settled": false,
+     "settle_time": null,
+     "final_error": 0.834804986955573,
+     "cost": 28.28397630500287,
+     "max_abs_u": 0.25,
+     "u_ref": [
+      -0.14419835562472985
+     ],
+     "operating_point_residual": 1.9168557214955227e-07,
+     "rho_model": 0.8563021440709762,
+     "rho_true": 0.9739012766191755,
+     "wall_s": 0.6176452930012601
+    },
+    "lqr_dmdc_local": {
+     "settled": false,
+     "settle_time": null,
+     "final_error": 0.834804986955573,
+     "cost": 28.28397630500287,
+     "max_abs_u": 0.25,
+     "u_ref": [
+      4.4098598207564715e-07
+     ],
+     "operating_point_residual": 1.032311511613657e-09,
+     "rho_model": 0.9050195034783215,
+     "rho_true": 0.9050833964929647,
+     "wall_s": 0.24218787799327401
+    },
+    "mpc_true": {
+     "settled": true,
+     "settle_time": 14.9,
+     "final_error": 5.2176319723855806e-05,
+     "cost": 7.062600259450578,
+     "max_abs_u": 0.25,
+     "u_ref": [
+      0.0
+     ],
+     "operating_point_residual": 0.0,
+     "rho_model": 0.9050179455568669,
+     "rho_true": 0.9050179455568669,
+     "wall_s": 18.728121441999974,
+     "mpc_mean_solve_s": 0.04553720387516217,
+     "mpc_max_solve_s": 0.39877848000469385,
+     "mpc_mean_iter": 1.3266832917705735,
+     "mpc_failures": 0
+    },
+    "mpc_sindy": {
+     "settled": true,
+     "settle_time": 14.600000000000001,
+     "final_error": 3.2380351926586375e-05,
+     "cost": 7.048462409941506,
+     "max_abs_u": 0.25,
+     "u_ref": [
+      0.0
+     ],
+     "operating_point_residual": 0.0,
+     "rho_model": 0.9050202302026846,
+     "rho_true": 0.9050780386685326,
+     "wall_s": 30.277313484999468,
+     "mpc_mean_solve_s": 0.07421652349110541,
+     "mpc_max_solve_s": 0.535741549996601,
+     "mpc_mean_iter": 2.2593516209476308,
+     "mpc_failures": 0
+    },
+    "mpc_dmdc": {
+     "settled": false,
+     "settle_time": null,
+     "final_error": 0.834804986955573,
+     "cost": 28.28397630500287,
+     "max_abs_u": 0.25,
+     "u_ref": [
+      -0.14419835562472985
+     ],
+     "operating_point_residual": 1.9168557214955227e-07,
+     "rho_model": 0.8563021440709762,
+     "rho_true": 0.9739012766191755,
+     "wall_s": 14.676381828001468,
+     "mpc_mean_solve_s": 0.03529884466834141,
+     "mpc_max_solve_s": 0.11651957200228935,
+     "mpc_mean_iter": 13.11720698254364,
+     "mpc_failures": 0
+    },
+    "mpc_dmdc_local": {
+     "settled": false,
+     "settle_time": null,
+     "final_error": 0.834804986955573,
+     "cost": 28.28397630500287,
+     "max_abs_u": 0.25,
+     "u_ref": [
+      4.4098598207564715e-07
+     ],
+     "operating_point_residual": 1.032311511613657e-09,
+     "rho_model": 0.9050195034783215,
+     "rho_true": 0.9050833964929647,
+     "wall_s": 1.4201088249974418,
+     "mpc_mean_solve_s": 0.0025592130151287852,
+     "mpc_max_solve_s": 0.010525892001169268,
+     "mpc_mean_iter": 0.0024937655860349127,
+     "mpc_failures": 0
+    },
+    "none": {
+     "settled": false,
+     "settle_time": null,
+     "final_error": 0.9999999999542832,
+     "cost": 40.099999996234494,
+     "max_abs_u": 0.0,
+     "wall_s": 0.1878524420026224
+    }
+   }
+  }
+ },
+ "sweep": [
+  {
+   "u_max": 0.15,
+   "controller": "lqr_true",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.9145314129053423,
+   "cost": 33.62015008492489,
+   "max_abs_u": 0.15,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050179455568669,
+   "rho_true": 0.9050179455568669,
+   "wall_s": 0.14303546299925074
+  },
+  {
+   "u_max": 0.15,
+   "controller": "lqr_sindy",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.9145314129053423,
+   "cost": 33.62015008492489,
+   "max_abs_u": 0.15,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050202302026846,
+   "rho_true": 0.9050780386685326,
+   "wall_s": 0.14532055000017863
+  },
+  {
+   "u_max": 0.15,
+   "controller": "lqr_dmdc",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.9145314129053423,
+   "cost": 33.62015008492489,
+   "max_abs_u": 0.15,
+   "u_ref": [
+    -0.14419835562472985
+   ],
+   "operating_point_residual": 1.9168557214955227e-07,
+   "rho_model": 0.8563021440709762,
+   "rho_true": 0.9739012766191755,
+   "wall_s": 0.14260910300072283
+  },
+  {
+   "u_max": 0.15,
+   "controller": "lqr_dmdc_local",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.9145314129053423,
+   "cost": 33.62015008492489,
+   "max_abs_u": 0.15,
+   "u_ref": [
+    4.4098598207564715e-07
+   ],
+   "operating_point_residual": 1.032311511613657e-09,
+   "rho_model": 0.9050195034783215,
+   "rho_true": 0.9050833964929647,
+   "wall_s": 0.14228901000024052
+  },
+  {
+   "u_max": 0.15,
+   "controller": "mpc_true",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.6342605362657644,
+   "cost": 29.35055552130134,
+   "max_abs_u": 0.15,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050179455568669,
+   "rho_true": 0.9050179455568669,
+   "wall_s": 4.574292646000686,
+   "mpc_mean_solve_s": 0.010876108000004586,
+   "mpc_max_solve_s": 0.07871807299670763,
+   "mpc_mean_iter": 1.0922693266832917,
+   "mpc_failures": 0
+  },
+  {
+   "u_max": 0.15,
+   "controller": "mpc_sindy",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.6690744639276809,
+   "cost": 29.274437625517805,
+   "max_abs_u": 0.15,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050202302026846,
+   "rho_true": 0.9050780386685326,
+   "wall_s": 5.725300947000505,
+   "mpc_mean_solve_s": 0.013661793411501505,
+   "mpc_max_solve_s": 0.13989873499667738,
+   "mpc_mean_iter": 1.1246882793017456,
+   "mpc_failures": 0
+  },
+  {
+   "u_max": 0.15,
+   "controller": "mpc_dmdc",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.9145314129053423,
+   "cost": 33.62015008492489,
+   "max_abs_u": 0.15,
+   "u_ref": [
+    -0.14419835562472985
+   ],
+   "operating_point_residual": 1.9168557214955227e-07,
+   "rho_model": 0.8563021440709762,
+   "rho_true": 0.9739012766191755,
+   "wall_s": 13.532952683002804,
+   "mpc_mean_solve_s": 0.032317685752959305,
+   "mpc_max_solve_s": 0.04826211099862121,
+   "mpc_mean_iter": 11.344139650872817,
+   "mpc_failures": 0
+  },
+  {
+   "u_max": 0.15,
+   "controller": "mpc_dmdc_local",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.9145314129053423,
+   "cost": 33.62015008492489,
+   "max_abs_u": 0.15,
+   "u_ref": [
+    4.4098598207564715e-07
+   ],
+   "operating_point_residual": 1.032311511613657e-09,
+   "rho_model": 0.9050195034783215,
+   "rho_true": 0.9050833964929647,
+   "wall_s": 0.7292136050018598,
+   "mpc_mean_solve_s": 0.0013486288027838454,
+   "mpc_max_solve_s": 0.0040482210024492815,
+   "mpc_mean_iter": 0.0024937655860349127,
+   "mpc_failures": 0
+  },
+  {
+   "u_max": 0.2,
+   "controller": "lqr_true",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.878906257835112,
+   "cost": 31.127255460311034,
+   "max_abs_u": 0.2,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050179455568669,
+   "rho_true": 0.9050179455568669,
+   "wall_s": 0.1399709669931326
+  },
+  {
+   "u_max": 0.2,
+   "controller": "lqr_sindy",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.878906257835112,
+   "cost": 31.127255460311034,
+   "max_abs_u": 0.2,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050202302026846,
+   "rho_true": 0.9050780386685326,
+   "wall_s": 0.13764701599575346
+  },
+  {
+   "u_max": 0.2,
+   "controller": "lqr_dmdc",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.878906257835112,
+   "cost": 31.127255460311034,
+   "max_abs_u": 0.2,
+   "u_ref": [
+    -0.14419835562472985
+   ],
+   "operating_point_residual": 1.9168557214955227e-07,
+   "rho_model": 0.8563021440709762,
+   "rho_true": 0.9739012766191755,
+   "wall_s": 0.13799438400019426
+  },
+  {
+   "u_max": 0.2,
+   "controller": "lqr_dmdc_local",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.878906257835112,
+   "cost": 31.127255460311034,
+   "max_abs_u": 0.2,
+   "u_ref": [
+    4.4098598207564715e-07
+   ],
+   "operating_point_residual": 1.032311511613657e-09,
+   "rho_model": 0.9050195034783215,
+   "rho_true": 0.9050833964929647,
+   "wall_s": 0.13800168199668406
+  },
+  {
+   "u_max": 0.2,
+   "controller": "mpc_true",
+   "settled": true,
+   "settle_time": 18.8,
+   "final_error": 4.5081345195866694e-05,
+   "cost": 9.140461935856946,
+   "max_abs_u": 0.2,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050179455568669,
+   "rho_true": 0.9050179455568669,
+   "wall_s": 6.784337843993853,
+   "mpc_mean_solve_s": 0.01641598122413305,
+   "mpc_max_solve_s": 0.08629114099312574,
+   "mpc_mean_iter": 1.3067331670822944,
+   "mpc_failures": 0
+  },
+  {
+   "u_max": 0.2,
+   "controller": "mpc_sindy",
+   "settled": true,
+   "settle_time": 17.3,
+   "final_error": 1.511447352203162e-05,
+   "cost": 9.044722057699351,
+   "max_abs_u": 0.2,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050202302026846,
+   "rho_true": 0.9050780386685326,
+   "wall_s": 10.738573067996185,
+   "mpc_mean_solve_s": 0.026277240548713107,
+   "mpc_max_solve_s": 0.18463041199720465,
+   "mpc_mean_iter": 2.4164588528678306,
+   "mpc_failures": 0
+  },
+  {
+   "u_max": 0.2,
+   "controller": "mpc_dmdc",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.878906257835112,
+   "cost": 31.127255460311034,
+   "max_abs_u": 0.2,
+   "u_ref": [
+    -0.14419835562472985
+   ],
+   "operating_point_residual": 1.9168557214955227e-07,
+   "rho_model": 0.8563021440709762,
+   "rho_true": 0.9739012766191755,
+   "wall_s": 13.921444924999378,
+   "mpc_mean_solve_s": 0.03348344136642404,
+   "mpc_max_solve_s": 0.10413500099821249,
+   "mpc_mean_iter": 11.733167082294264,
+   "mpc_failures": 0
+  },
+  {
+   "u_max": 0.2,
+   "controller": "mpc_dmdc_local",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.878906257835112,
+   "cost": 31.127255460311034,
+   "max_abs_u": 0.2,
+   "u_ref": [
+    4.4098598207564715e-07
+   ],
+   "operating_point_residual": 1.032311511613657e-09,
+   "rho_model": 0.9050195034783215,
+   "rho_true": 0.9050833964929647,
+   "wall_s": 1.4076691119989846,
+   "mpc_mean_solve_s": 0.0025961068252914705,
+   "mpc_max_solve_s": 0.012758757999108639,
+   "mpc_mean_iter": 0.0024937655860349127,
+   "mpc_failures": 0
+  },
+  {
+   "u_max": 0.25,
+   "controller": "lqr_true",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.834804986955573,
+   "cost": 28.28397630500287,
+   "max_abs_u": 0.25,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050179455568669,
+   "rho_true": 0.9050179455568669,
+   "wall_s": 0.20744829600153025
+  },
+  {
+   "u_max": 0.25,
+   "controller": "lqr_sindy",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.834804986955573,
+   "cost": 28.28397630500287,
+   "max_abs_u": 0.25,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050202302026846,
+   "rho_true": 0.9050780386685326,
+   "wall_s": 0.3471325700011221
+  },
+  {
+   "u_max": 0.25,
+   "controller": "lqr_dmdc",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.834804986955573,
+   "cost": 28.28397630500287,
+   "max_abs_u": 0.25,
+   "u_ref": [
+    -0.14419835562472985
+   ],
+   "operating_point_residual": 1.9168557214955227e-07,
+   "rho_model": 0.8563021440709762,
+   "rho_true": 0.9739012766191755,
+   "wall_s": 0.25816372400004184
+  },
+  {
+   "u_max": 0.25,
+   "controller": "lqr_dmdc_local",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.834804986955573,
+   "cost": 28.28397630500287,
+   "max_abs_u": 0.25,
+   "u_ref": [
+    4.4098598207564715e-07
+   ],
+   "operating_point_residual": 1.032311511613657e-09,
+   "rho_model": 0.9050195034783215,
+   "rho_true": 0.9050833964929647,
+   "wall_s": 0.23014058500120882
+  },
+  {
+   "u_max": 0.25,
+   "controller": "mpc_true",
+   "settled": true,
+   "settle_time": 14.9,
+   "final_error": 5.2176319723855806e-05,
+   "cost": 7.062600259450578,
+   "max_abs_u": 0.25,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050179455568669,
+   "rho_true": 0.9050179455568669,
+   "wall_s": 15.082318051994662,
+   "mpc_mean_solve_s": 0.03677510759858397,
+   "mpc_max_solve_s": 0.2884747089992743,
+   "mpc_mean_iter": 1.3266832917705735,
+   "mpc_failures": 0
+  },
+  {
+   "u_max": 0.25,
+   "controller": "mpc_sindy",
+   "settled": true,
+   "settle_time": 14.600000000000001,
+   "final_error": 3.2380351926586375e-05,
+   "cost": 7.048462409941506,
+   "max_abs_u": 0.25,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050202302026846,
+   "rho_true": 0.9050780386685326,
+   "wall_s": 18.69857459799823,
+   "mpc_mean_solve_s": 0.045807883433646786,
+   "mpc_max_solve_s": 0.3284895899996627,
+   "mpc_mean_iter": 2.2593516209476308,
+   "mpc_failures": 0
+  },
+  {
+   "u_max": 0.25,
+   "controller": "mpc_dmdc",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.834804986955573,
+   "cost": 28.28397630500287,
+   "max_abs_u": 0.25,
+   "u_ref": [
+    -0.14419835562472985
+   ],
+   "operating_point_residual": 1.9168557214955227e-07,
+   "rho_model": 0.8563021440709762,
+   "rho_true": 0.9739012766191755,
+   "wall_s": 16.95440693099954,
+   "mpc_mean_solve_s": 0.04082443783532345,
+   "mpc_max_solve_s": 0.09424346999730915,
+   "mpc_mean_iter": 13.11720698254364,
+   "mpc_failures": 0
+  },
+  {
+   "u_max": 0.25,
+   "controller": "mpc_dmdc_local",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.834804986955573,
+   "cost": 28.28397630500287,
+   "max_abs_u": 0.25,
+   "u_ref": [
+    4.4098598207564715e-07
+   ],
+   "operating_point_residual": 1.032311511613657e-09,
+   "rho_model": 0.9050195034783215,
+   "rho_true": 0.9050833964929647,
+   "wall_s": 1.9793705769989174,
+   "mpc_mean_solve_s": 0.00360303397251289,
+   "mpc_max_solve_s": 0.016123790002893656,
+   "mpc_mean_iter": 0.0024937655860349127,
+   "mpc_failures": 0
+  },
+  {
+   "u_max": 0.3,
+   "controller": "lqr_true",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.7844796461619459,
+   "cost": 24.714098811881513,
+   "max_abs_u": 0.3,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050179455568669,
+   "rho_true": 0.9050179455568669,
+   "wall_s": 0.27854636200208915
+  },
+  {
+   "u_max": 0.3,
+   "controller": "lqr_sindy",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.7844796461619459,
+   "cost": 24.714098811881513,
+   "max_abs_u": 0.3,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050202302026846,
+   "rho_true": 0.9050780386685326,
+   "wall_s": 0.19976791600493016
+  },
+  {
+   "u_max": 0.3,
+   "controller": "lqr_dmdc",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.7844796461619459,
+   "cost": 24.714098811881513,
+   "max_abs_u": 0.3,
+   "u_ref": [
+    -0.14419835562472985
+   ],
+   "operating_point_residual": 1.9168557214955227e-07,
+   "rho_model": 0.8563021440709762,
+   "rho_true": 0.9739012766191755,
+   "wall_s": 0.20811445399885997
+  },
+  {
+   "u_max": 0.3,
+   "controller": "lqr_dmdc_local",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.7844796461619459,
+   "cost": 24.714098811881513,
+   "max_abs_u": 0.3,
+   "u_ref": [
+    4.4098598207564715e-07
+   ],
+   "operating_point_residual": 1.032311511613657e-09,
+   "rho_model": 0.9050195034783215,
+   "rho_true": 0.9050833964929647,
+   "wall_s": 0.19935749800060876
+  },
+  {
+   "u_max": 0.3,
+   "controller": "mpc_true",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.7844796461619459,
+   "cost": 24.714098811881513,
+   "max_abs_u": 0.3,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050179455568669,
+   "rho_true": 0.9050179455568669,
+   "wall_s": 5.599719075005851,
+   "mpc_mean_solve_s": 0.012807191967623201,
+   "mpc_max_solve_s": 0.0829485089998343,
+   "mpc_mean_iter": 0.02493765586034913,
+   "mpc_failures": 0
+  },
+  {
+   "u_max": 0.3,
+   "controller": "mpc_sindy",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.7844796461619459,
+   "cost": 24.714098811881513,
+   "max_abs_u": 0.3,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050202302026846,
+   "rho_true": 0.9050780386685326,
+   "wall_s": 3.845653469004901,
+   "mpc_mean_solve_s": 0.008856679426251847,
+   "mpc_max_solve_s": 0.0786758030008059,
+   "mpc_mean_iter": 0.02493765586034913,
+   "mpc_failures": 0
+  },
+  {
+   "u_max": 0.3,
+   "controller": "mpc_dmdc",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.7844796461619459,
+   "cost": 24.714098811881513,
+   "max_abs_u": 0.3,
+   "u_ref": [
+    -0.14419835562472985
+   ],
+   "operating_point_residual": 1.9168557214955227e-07,
+   "rho_model": 0.8563021440709762,
+   "rho_true": 0.9739012766191755,
+   "wall_s": 13.647887796003488,
+   "mpc_mean_solve_s": 0.03296998196510186,
+   "mpc_max_solve_s": 0.15258707400062121,
+   "mpc_mean_iter": 13.683291770573566,
+   "mpc_failures": 0
+  },
+  {
+   "u_max": 0.3,
+   "controller": "mpc_dmdc_local",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.7844796461619459,
+   "cost": 24.714098811881513,
+   "max_abs_u": 0.3,
+   "u_ref": [
+    4.4098598207564715e-07
+   ],
+   "operating_point_residual": 1.032311511613657e-09,
+   "rho_model": 0.9050195034783215,
+   "rho_true": 0.9050833964929647,
+   "wall_s": 0.7979225359958946,
+   "mpc_mean_solve_s": 0.0014782192394836456,
+   "mpc_max_solve_s": 0.005625531004625373,
+   "mpc_mean_iter": 0.0024937655860349127,
+   "mpc_failures": 0
+  },
+  {
+   "u_max": 0.4,
+   "controller": "lqr_true",
+   "settled": true,
+   "settle_time": 6.800000000000001,
+   "final_error": 3.9936209661617313e-17,
+   "cost": 1.9391114853091462,
+   "max_abs_u": 0.4,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050179455568669,
+   "rho_true": 0.9050179455568669,
+   "wall_s": 0.10441130400431575
+  },
+  {
+   "u_max": 0.4,
+   "controller": "lqr_sindy",
+   "settled": true,
+   "settle_time": 6.800000000000001,
+   "final_error": 4.0890381597073835e-17,
+   "cost": 1.9391119823430572,
+   "max_abs_u": 0.4,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050202302026846,
+   "rho_true": 0.9050780386685326,
+   "wall_s": 0.10495902499678778
+  },
+  {
+   "u_max": 0.4,
+   "controller": "lqr_dmdc",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.17128123111889326,
+   "cost": 2.890712562377631,
+   "max_abs_u": 0.4,
+   "u_ref": [
+    -0.14419835562472985
+   ],
+   "operating_point_residual": 1.9168557214955227e-07,
+   "rho_model": 0.8563021440709762,
+   "rho_true": 0.9739012766191755,
+   "wall_s": 0.1351394919984159
+  },
+  {
+   "u_max": 0.4,
+   "controller": "lqr_dmdc_local",
+   "settled": true,
+   "settle_time": 6.800000000000001,
+   "final_error": 1.6345474971119064e-07,
+   "cost": 1.9391098322490512,
+   "max_abs_u": 0.4,
+   "u_ref": [
+    4.4098598207564715e-07
+   ],
+   "operating_point_residual": 1.032311511613657e-09,
+   "rho_model": 0.9050195034783215,
+   "rho_true": 0.9050833964929647,
+   "wall_s": 0.1065499969990924
+  },
+  {
+   "u_max": 0.4,
+   "controller": "mpc_true",
+   "settled": true,
+   "settle_time": 6.9,
+   "final_error": 5.904410767129579e-05,
+   "cost": 1.9390759005394014,
+   "max_abs_u": 0.4,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050179455568669,
+   "rho_true": 0.9050179455568669,
+   "wall_s": 7.051405154998065,
+   "mpc_mean_solve_s": 0.017146786546067248,
+   "mpc_max_solve_s": 0.16649493599834386,
+   "mpc_mean_iter": 1.319201995012469,
+   "mpc_failures": 0
+  },
+  {
+   "u_max": 0.4,
+   "controller": "mpc_sindy",
+   "settled": true,
+   "settle_time": 6.9,
+   "final_error": 3.294801930116411e-05,
+   "cost": 1.9390758231450116,
+   "max_abs_u": 0.4,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050202302026846,
+   "rho_true": 0.9050780386685326,
+   "wall_s": 9.146098744997289,
+   "mpc_mean_solve_s": 0.02237083488529733,
+   "mpc_max_solve_s": 0.21123436500056414,
+   "mpc_mean_iter": 1.8428927680798004,
+   "mpc_failures": 0
+  },
+  {
+   "u_max": 0.4,
+   "controller": "mpc_dmdc",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.17129160218991113,
+   "cost": 2.8908276213103186,
+   "max_abs_u": 0.4,
+   "u_ref": [
+    -0.14419835562472985
+   ],
+   "operating_point_residual": 1.9168557214955227e-07,
+   "rho_model": 0.8563021440709762,
+   "rho_true": 0.9739012766191755,
+   "wall_s": 6.308731547003845,
+   "mpc_mean_solve_s": 0.015130661311650102,
+   "mpc_max_solve_s": 0.046156078002240974,
+   "mpc_mean_iter": 11.880299251870325,
+   "mpc_failures": 0
+  },
+  {
+   "u_max": 0.4,
+   "controller": "mpc_dmdc_local",
+   "settled": true,
+   "settle_time": 6.800000000000001,
+   "final_error": 6.869673007471241e-06,
+   "cost": 1.939109899179326,
+   "max_abs_u": 0.4,
+   "u_ref": [
+    4.4098598207564715e-07
+   ],
+   "operating_point_residual": 1.032311511613657e-09,
+   "rho_model": 0.9050195034783215,
+   "rho_true": 0.9050833964929647,
+   "wall_s": 2.156281516996387,
+   "mpc_mean_solve_s": 0.00495216413720411,
+   "mpc_max_solve_s": 0.09747349399549421,
+   "mpc_mean_iter": 2.0473815461346634,
+   "mpc_failures": 0
+  },
+  {
+   "u_max": 0.5,
+   "controller": "lqr_true",
+   "settled": true,
+   "settle_time": 6.1000000000000005,
+   "final_error": 1.9958209917344957e-17,
+   "cost": 1.7220095096621497,
+   "max_abs_u": 0.5,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050179455568669,
+   "rho_true": 0.9050179455568669,
+   "wall_s": 0.10452421200170647
+  },
+  {
+   "u_max": 0.5,
+   "controller": "lqr_sindy",
+   "settled": true,
+   "settle_time": 6.1000000000000005,
+   "final_error": 2.0454750009606674e-17,
+   "cost": 1.7220097956713296,
+   "max_abs_u": 0.5,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050202302026846,
+   "rho_true": 0.9050780386685326,
+   "wall_s": 0.10486420200322755
+  },
+  {
+   "u_max": 0.5,
+   "controller": "lqr_dmdc",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.17128214625850854,
+   "cost": 2.7293253955797256,
+   "max_abs_u": 0.5,
+   "u_ref": [
+    -0.14419835562472985
+   ],
+   "operating_point_residual": 1.9168557214955227e-07,
+   "rho_model": 0.8563021440709762,
+   "rho_true": 0.9739012766191755,
+   "wall_s": 0.13615333200141322
+  },
+  {
+   "u_max": 0.5,
+   "controller": "lqr_dmdc_local",
+   "settled": true,
+   "settle_time": 6.1000000000000005,
+   "final_error": 1.6345474969667964e-07,
+   "cost": 1.7220034013279641,
+   "max_abs_u": 0.5,
+   "u_ref": [
+    4.4098598207564715e-07
+   ],
+   "operating_point_residual": 1.032311511613657e-09,
+   "rho_model": 0.9050195034783215,
+   "rho_true": 0.9050833964929647,
+   "wall_s": 0.10443885299901012
+  },
+  {
+   "u_max": 0.5,
+   "controller": "mpc_true",
+   "settled": true,
+   "settle_time": 6.2,
+   "final_error": 3.10997405291897e-05,
+   "cost": 1.721739380977936,
+   "max_abs_u": 0.5,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050179455568669,
+   "rho_true": 0.9050179455568669,
+   "wall_s": 7.720015138002054,
+   "mpc_mean_solve_s": 0.018765632172144615,
+   "mpc_max_solve_s": 0.26786878400162095,
+   "mpc_mean_iter": 1.2768079800498753,
+   "mpc_failures": 0
+  },
+  {
+   "u_max": 0.5,
+   "controller": "mpc_sindy",
+   "settled": true,
+   "settle_time": 6.2,
+   "final_error": 1.955742229001317e-05,
+   "cost": 1.7217393889609305,
+   "max_abs_u": 0.5,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050202302026846,
+   "rho_true": 0.9050780386685326,
+   "wall_s": 9.9071392390033,
+   "mpc_mean_solve_s": 0.024238626997609578,
+   "mpc_max_solve_s": 0.6222717349955929,
+   "mpc_mean_iter": 1.8104738154613467,
+   "mpc_failures": 0
+  },
+  {
+   "u_max": 0.5,
+   "controller": "mpc_dmdc",
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.17129251810128782,
+   "cost": 2.729445253617494,
+   "max_abs_u": 0.5,
+   "u_ref": [
+    -0.14419835562472985
+   ],
+   "operating_point_residual": 1.9168557214955227e-07,
+   "rho_model": 0.8563021440709762,
+   "rho_true": 0.9739012766191755,
+   "wall_s": 5.140311078001105,
+   "mpc_mean_solve_s": 0.012310791286620854,
+   "mpc_max_solve_s": 0.03322706800099695,
+   "mpc_mean_iter": 11.922693266832917,
+   "mpc_failures": 0
+  },
+  {
+   "u_max": 0.5,
+   "controller": "mpc_dmdc_local",
+   "settled": true,
+   "settle_time": 6.1000000000000005,
+   "final_error": 3.34451494978422e-06,
+   "cost": 1.722030637047384,
+   "max_abs_u": 0.5,
+   "u_ref": [
+    4.4098598207564715e-07
+   ],
+   "operating_point_residual": 1.032311511613657e-09,
+   "rho_model": 0.9050195034783215,
+   "rho_true": 0.9050833964929647,
+   "wall_s": 1.8860901549996925,
+   "mpc_mean_solve_s": 0.004286117950295263,
+   "mpc_max_solve_s": 0.06943605699780164,
+   "mpc_mean_iter": 1.825436408977556,
+   "mpc_failures": 0
+  }
+ ]
+}

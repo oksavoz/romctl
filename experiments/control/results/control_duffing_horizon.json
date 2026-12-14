@@ -1,0 +1,185 @@
+{
+ "system": "duffing",
+ "rows": [
+  {
+   "horizon": 20,
+   "u_max": 0.2,
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.878906257835112,
+   "cost": 31.127255460311034,
+   "max_abs_u": 0.2,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050179455568669,
+   "rho_true": 0.9050179455568669,
+   "wall_s": 1.3514028299978236,
+   "mpc_mean_solve_s": 0.0028989084912019844,
+   "mpc_max_solve_s": 0.007950527004140895,
+   "mpc_mean_iter": 0.0024937655860349127,
+   "mpc_failures": 0
+  },
+  {
+   "horizon": 20,
+   "u_max": 0.25,
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.834804986955573,
+   "cost": 28.28397630500287,
+   "max_abs_u": 0.25,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050179455568669,
+   "rho_true": 0.9050179455568669,
+   "wall_s": 1.6217989860015223,
+   "mpc_mean_solve_s": 0.0034675146657934335,
+   "mpc_max_solve_s": 0.012617886997759342,
+   "mpc_mean_iter": 0.0024937655860349127,
+   "mpc_failures": 0
+  },
+  {
+   "horizon": 20,
+   "u_max": 0.3,
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.7844796461619459,
+   "cost": 24.714098811881513,
+   "max_abs_u": 0.3,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050179455568669,
+   "rho_true": 0.9050179455568669,
+   "wall_s": 1.6157214510021731,
+   "mpc_mean_solve_s": 0.0034627726307103093,
+   "mpc_max_solve_s": 0.010430367998196743,
+   "mpc_mean_iter": 0.0024937655860349127,
+   "mpc_failures": 0
+  },
+  {
+   "horizon": 40,
+   "u_max": 0.2,
+   "settled": true,
+   "settle_time": 18.8,
+   "final_error": 4.5081345195866694e-05,
+   "cost": 9.140461935856946,
+   "max_abs_u": 0.2,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050179455568669,
+   "rho_true": 0.9050179455568669,
+   "wall_s": 7.183196923004289,
+   "mpc_mean_solve_s": 0.0173946584766049,
+   "mpc_max_solve_s": 0.16908644400245976,
+   "mpc_mean_iter": 1.3067331670822944,
+   "mpc_failures": 0
+  },
+  {
+   "horizon": 40,
+   "u_max": 0.25,
+   "settled": true,
+   "settle_time": 14.9,
+   "final_error": 5.2176319723855806e-05,
+   "cost": 7.062600259450578,
+   "max_abs_u": 0.25,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050179455568669,
+   "rho_true": 0.9050179455568669,
+   "wall_s": 7.2705970050010365,
+   "mpc_mean_solve_s": 0.017631324194487825,
+   "mpc_max_solve_s": 0.17877331699855858,
+   "mpc_mean_iter": 1.3266832917705735,
+   "mpc_failures": 0
+  },
+  {
+   "horizon": 40,
+   "u_max": 0.3,
+   "settled": false,
+   "settle_time": null,
+   "final_error": 0.7844796461619459,
+   "cost": 24.714098811881513,
+   "max_abs_u": 0.3,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050179455568669,
+   "rho_true": 0.9050179455568669,
+   "wall_s": 4.762233551999088,
+   "mpc_mean_solve_s": 0.010851733873098504,
+   "mpc_max_solve_s": 0.051498760003596544,
+   "mpc_mean_iter": 0.02493765586034913,
+   "mpc_failures": 0
+  },
+  {
+   "horizon": 60,
+   "u_max": 0.2,
+   "settled": true,
+   "settle_time": 16.7,
+   "final_error": 0.00017663631227955918,
+   "cost": 10.78603105506851,
+   "max_abs_u": 0.2,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050179455568669,
+   "rho_true": 0.9050179455568669,
+   "wall_s": 12.610747644001094,
+   "mpc_mean_solve_s": 0.030932425406695132,
+   "mpc_max_solve_s": 0.48442316000000574,
+   "mpc_mean_iter": 2.14214463840399,
+   "mpc_failures": 0
+  },
+  {
+   "horizon": 60,
+   "u_max": 0.25,
+   "settled": true,
+   "settle_time": 12.600000000000001,
+   "final_error": 0.0001347366992640696,
+   "cost": 4.6953905331047165,
+   "max_abs_u": 0.25,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050179455568669,
+   "rho_true": 0.9050179455568669,
+   "wall_s": 13.601718065001478,
+   "mpc_mean_solve_s": 0.033446419408975,
+   "mpc_max_solve_s": 0.3092991540033836,
+   "mpc_mean_iter": 2.169576059850374,
+   "mpc_failures": 0
+  },
+  {
+   "horizon": 60,
+   "u_max": 0.3,
+   "settled": true,
+   "settle_time": 13.3,
+   "final_error": 0.0003321273065229867,
+   "cost": 6.385516633113923,
+   "max_abs_u": 0.3,
+   "u_ref": [
+    0.0
+   ],
+   "operating_point_residual": 0.0,
+   "rho_model": 0.9050179455568669,
+   "rho_true": 0.9050179455568669,
+   "wall_s": 16.367193933001545,
+   "mpc_mean_solve_s": 0.04019923024181816,
+   "mpc_max_solve_s": 0.49841987599938875,
+   "mpc_mean_iter": 2.0698254364089776,
+   "mpc_failures": 0
+  }
+ ]
+}
