@@ -7,6 +7,7 @@ from romctl.systems.base import (
 )
 from romctl.systems.duffing import DuffingSystem
 from romctl.systems.kuramoto_sivashinsky import KuramotoSivashinsky2D
+from romctl.systems.triadic_mhd import TriadicMHD
 
 __all__ = [
     "DynamicalSystem",
@@ -15,5 +16,6 @@ __all__ = [
     "Trajectory",
     "DuffingSystem",
     "KuramotoSivashinsky2D",
+    "TriadicMHD",
     "sampled_control_fn",
 ]

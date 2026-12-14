@@ -1,0 +1,42 @@
+# Carbone-Veltri triad model of 2D MHD (romctl/systems/triadic_mhd.py), set up as a
+# control testbed: dissipation, a constant forcing on B2 that holds a laminar
+# equilibrium B2* = forcing / (5 mu), unstable to the (V3, B1) pair when
+# B2*^2 > 3 nu mu (here growth rate ~1.9), and an actuator on B1. Identification
+# data uses random-step inputs on the actuator, one draw per trajectory.
+# Use with sindy.library.degree=2 sindy.library.include_bias=true (the forcing is a
+# constant term). The paper's ideal case: nu=0 mu=0 forcing=null input_modes=null
+# excitation=null sindy.use_control=false.
+_target_: romctl.systems.TriadicMHD
+nu: 0.1                   # viscosity
+mu: 0.1                   # resistivity
+forcing: [0.0, 0.0, 0.0, 0.0, 0.5, 0.0]   # constant c, order (V1, V2, V3, B1, B2, B3)
+input_modes: [B1]         # one input channel per listed mode (B = identity columns)
+input_matrix: null        # or a general (6, n_control) B; exclusive with input_modes
+excitation:               # open-loop input (romctl/systems/inputs.py); null -> zero input
+  kind: steps             # steps | multisine; keys of the other kind are ignored
+  amplitude: 1.0          # |u| <= amplitude
+  hold: 0.5               # steps: hold time of each random value
+  n_freqs: 5              # multisine: number of sines
+  f_min: 0.05             # multisine: frequency band (cycles per time unit)
+  f_max: 1.0
+input_seed: 0             # excitation for a single trajectory
+x0: null                  # initial state; null -> uniform in [-ic_scale, ic_scale]^6 from seed
+ic_scale: 1.0             # also the box for random initial states (multiple trajectories)
+seed: 0
+t0: 0.0
+dt: 0.01
+method: "DOP853"          # reference solver (ground truth: keep tolerances tight)
+rtol: 1.0e-10
+atol: 1.0e-12
+# Trajectories (romctl/factory.py): each draws its initial state and its excitation
+# from trajectory_seed. Held-out test trajectories, so the windows may overlap.
+n_train: 8
+n_test: 4
+trajectory_seed: 0
+# inclusive
+train:
+  start: 0.0
+  end: 20.0
+test:
+  start: 0.0
+  end: 10.0
