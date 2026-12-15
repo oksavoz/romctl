@@ -21,6 +21,7 @@ Needs cache/saturated_state.npy and cache/nonlinear_k0.9_x1.npz from physics.py.
 
 from __future__ import annotations
 
+import pickle
 import sys
 
 import matplotlib
@@ -94,8 +95,16 @@ def fast_step(_):
 
 
 def dispatch(job):
+    """Run one job, cached in cache/actuator/ (a probe is keyed by its state index)."""
     kind, args = job
-    return {"const": run_const, "probe": probe, "fb": feedback, "fast": fast_step}[kind](args)
+    key = f"{kind}_{args[0] if kind == 'probe' else args}".replace(" ", "")
+    path = CACHE / "actuator" / f"{key}.pkl"
+    if path.exists():
+        return pickle.loads(path.read_bytes())
+    out = {"const": run_const, "probe": probe, "fb": feedback, "fast": fast_step}[kind](args)
+    path.parent.mkdir(exist_ok=True)
+    path.write_bytes(pickle.dumps(out))
+    return out
 
 
 def main():
