@@ -49,3 +49,5 @@ sweeps/
 ref/
 old/
 obsidian/
+experiments/tearing/cache/
+logs/

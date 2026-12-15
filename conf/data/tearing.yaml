@@ -1,0 +1,45 @@
+# 2D reduced MHD with a tearing-unstable current sheet psi_eq = cos x and a current-drive
+# actuator at the island O-points (romctl/systems/reduced_mhd.py). The state is the
+# perturbation (phi, psi1) on the observed grid, so the equilibrium is the zero state.
+# Reference setup of experiments/tearing (k1 = 0.9: Delta' = 0.71, linear growth rate
+# 0.0035, island saturates at W ~ 2.06 after t ~ 6000).
+# Use with reduction.enabled=true, sindy.library.degree=2, sindy.library.include_bias=false.
+# The pipeline's POD is Euclidean on (phi, psi1); experiments/tearing/ensemble.py uses
+# the energy inner product instead (ReducedMHD2D.energy_coordinates).
+_target_: romctl.systems.ReducedMHD2D
+Ly: 6.981317007977318     # 2 pi / 0.9: only the fundamental m = 1 can tear
+nx: 128                   # solver grid across the sheet
+ny: 64                    # solver grid along the sheet
+nx_obs: 64                # observed grid (spectral truncation)
+ny_obs: 32
+eta: 3.0e-3               # resistivity (Lundquist number 333)
+nu: 3.0e-3                # viscosity (Pm = 1)
+dt: 5.0                   # sample spacing
+dt_sim: 0.05              # ETDRK4 step
+deposit_x: 0.0            # first deposit (second at +pi, +Ly/2); u > 0 shrinks an island
+deposit_y: 0.0            #   with O-point at y = 0
+deposit_width: 0.3
+symmetric: true           # restrict to the y -> -y symmetric subspace
+excitation:               # open-loop input (romctl/systems/inputs.py); null -> zero input
+  kind: steps
+  amplitude: 0.5
+  hold: 100.0
+  n_freqs: 5
+  f_min: 0.001
+  f_max: 0.02
+input_seed: 0
+seed: 0
+ic_amplitude: 1.0e-3      # psi1 RMS of the random initial state
+ic_phi_fraction: 0.0
+ic_kmax: 3
+t0: 0.0
+n_train: 1
+n_test: null
+trajectory_seed: 0
+# inclusive
+train:
+  start: 0.0
+  end: 2000.0
+test:
+  start: 2000.0
+  end: 3000.0
